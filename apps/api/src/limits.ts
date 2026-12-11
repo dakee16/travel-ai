@@ -10,6 +10,8 @@ export interface Rule {
 }
 
 export const HOUR = 3600;
+/** People on one trip, for now. */
+export const MAX_MEMBERS = 30;
 export const DAY = 86400;
 
 export const DEFAULT_LIMITS = {

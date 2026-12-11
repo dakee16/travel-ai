@@ -30,7 +30,9 @@ Two Vercel projects from this repo.
 - `TRAGENT_MAX_PLAN_RUNS_PER_DAY`: optional, default 200. Caps planner runs across everyone per day, which caps Claude and Duffel spend.
 - `ALLOWED_ORIGINS`: the website's address, e.g. `https://travel-web-xxxx.vercel.app`, so only it can call the API from a browser. Comma-separate several; `*` matches one name part, so `https://travel-web-*.vercel.app` also allows Vercel preview links. A blocked site shows up in the API's Vercel logs as "CORS: blocked a browser request from …" with the exact address to add.
 
-`/health` shows which store, fare source and writer are active. When Duffel errors or finds nothing (its test mode has no hotels near real places), the planner uses sample data for that part, and the plans page says which prices are samples.
+- WhatsApp (optional; see "WhatsApp" below): `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, plus `CRON_SECRET` for daily reminders. `WEB_URL` (the website's address) is optional: without it, links in messages use the first `https://` address in `ALLOWED_ORIGINS`.
+
+`/health` shows which store, fare source and writer are active, and whether WhatsApp is on. When Duffel errors or finds nothing (its test mode has no hotels near real places), the planner uses sample data for that part, and the plans page says which prices are samples.
 
 **Website** (`apps/web`, preset Next.js). One environment variable: `NEXT_PUBLIC_API_URL` = the API's address, e.g. `https://travel-api-xxxx.vercel.app`, for Production and Preview. It is built into the site, so redeploy after changing it; a Vercel build without it stops with a message saying so.
 
@@ -84,6 +86,15 @@ Counted per network (IP), per person or per trip in fixed windows, stored in Pos
 
 Change them in `apps/api/src/limits.ts`. Reading a trip or its plans isn't limited.
 
+## WhatsApp
+
+Friends can join, answer, see plans, vote and get what to book in a one-on-one chat with Tragent (Meta's WhatsApp Cloud API). The trip page has **Continue on WhatsApp** (connects your chat with a one-time code) and **Join on WhatsApp**. In the chat, people can type HELP, STATUS, PLANS, CHANGE, BOOK, TRIP (a one-time sign-in link to the trip page), SWITCH and STOP. It only talks about trips: Meta's rules bar general-purpose AI chatbots.
+
+- **Messages** go to everyone connected when plans are made, when the organizer locks one in, and to the organizer when everyone has answered.
+- **Reminders** run daily at 16:00 UTC (`vercel.json` cron → `/cron/nudges`, protected by `CRON_SECRET`): people who haven't answered or voted get at most one a day and three per trip. STOP turns them off.
+- **The 24-hour rule:** Meta allows free-form messages for 24 hours after someone's last message. After that only an approved template can start a conversation. Set `WHATSAPP_TEMPLATE` to its name (and `WHATSAPP_TEMPLATE_LANGUAGE`, default `en_US`); its body takes 3 values: {{1}} first name, {{2}} trip name, {{3}} the news. Without a template, people outside the window are skipped.
+- **Local testing:** `WHATSAPP_DEV=1` turns the chat on with messages printed to the API's console instead of sent; post Meta-style payloads to `/webhooks/whatsapp`.
+
 ## API
 
 `:ref` is the trip's link code or id. "Token" means `Authorization: Bearer <token>` from creating or joining.
@@ -108,10 +119,15 @@ Change them in `apps/api/src/limits.ts`. Reading a trip or its plans isn't limit
 | DELETE | `/trips/:ref/payments/:id` | either person or organizer | Undo a payback |
 | PUT | `/trips/:ref/me/pay-handles` | member | Your Venmo / PayPal / Cash App names for pay-back links |
 | GET | `/trips/:ref/balances` | member | Your balance, everyone's, and the fewest payments left to settle up (with pay links on the ones you owe) |
+| POST | `/trips/:ref/me/whatsapp` | yours | A wa.me link with a one-time code that connects your WhatsApp to this trip |
+| POST | `/trips/:ref/signin` | | Trade a one-time code from the WhatsApp chat for a token on this browser |
+| GET | `/whatsapp` | | Whether WhatsApp is on, and the number to message |
+| GET, POST | `/webhooks/whatsapp` | Meta's signature | Meta's verify check, and incoming messages |
+| GET | `/cron/nudges` | `CRON_SECRET` | Daily WhatsApp reminders (Vercel Cron) |
 
 ## Not yet
 
 - Accounts (Supabase phone sign-in). Today your place in a trip lives in one browser.
 - Search any destination (Google Places). The site offers a starter list of 26.
-- WhatsApp, the Expo app, tracking, calls and voice (Phases 1–4).
+- WhatsApp group chats (need Meta's verified badge), the Expo app, tracking, calls and voice (Phases 2–4).
 - `DuffelProvider` is written to Duffel's v2 API and tested against recorded responses, not yet against a real token.

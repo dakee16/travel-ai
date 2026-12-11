@@ -22,6 +22,14 @@ export interface Me {
   vote: string | null;
   /** How this person likes to be paid back. Missing on older API versions. */
   payHandles?: PayHandles;
+  /** Whether this person's WhatsApp is connected to the trip. */
+  whatsapp?: { connected: boolean };
+}
+
+export interface WhatsAppInfo {
+  available: boolean;
+  /** The number to message, digits only. */
+  number?: string;
 }
 
 export interface PayHandles {
@@ -182,6 +190,11 @@ export const api = {
     request<void>(`/trips/${encodeURIComponent(code)}/payments/${encodeURIComponent(id)}`, { method: "DELETE", token }),
   setPayHandles: (code: string, token: string, handles: PayHandles) =>
     request<{ payHandles: PayHandles }>(`/trips/${encodeURIComponent(code)}/me/pay-handles`, { method: "PUT", token, body: handles }),
+  whatsapp: () => request<WhatsAppInfo>("/whatsapp"),
+  whatsappLink: (code: string, token: string) =>
+    request<{ url: string }>(`/trips/${encodeURIComponent(code)}/me/whatsapp`, { method: "POST", token }),
+  signIn: (code: string, signinCode: string) =>
+    request<{ memberId: string; token: string }>(`/trips/${encodeURIComponent(code)}/signin`, { method: "POST", body: { code: signinCode } }),
   vote: (code: string, token: string, planId: string) =>
     request<Votes>(`/trips/${encodeURIComponent(code)}/me/vote`, { method: "PUT", token, body: { planId } }),
 };

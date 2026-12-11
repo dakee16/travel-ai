@@ -38,32 +38,6 @@ export const DESTINATIONS: DestinationOption[] = [
   { name: "Amsterdam", airport: "AMS", latitude: 52.3676, longitude: 4.9041 },
 ];
 
-/** Common home airports, offered as suggestions (any 3-letter code works). */
-export const HOME_AIRPORTS: { code: string; city: string }[] = [
-  { code: "JFK", city: "New York JFK" },
-  { code: "LGA", city: "New York LaGuardia" },
-  { code: "EWR", city: "Newark" },
-  { code: "BOS", city: "Boston" },
-  { code: "PHL", city: "Philadelphia" },
-  { code: "DCA", city: "Washington Reagan" },
-  { code: "IAD", city: "Washington Dulles" },
-  { code: "ATL", city: "Atlanta" },
-  { code: "MIA", city: "Miami" },
-  { code: "FLL", city: "Fort Lauderdale" },
-  { code: "MCO", city: "Orlando" },
-  { code: "CLT", city: "Charlotte" },
-  { code: "ORD", city: "Chicago O'Hare" },
-  { code: "MDW", city: "Chicago Midway" },
-  { code: "DTW", city: "Detroit" },
-  { code: "MSP", city: "Minneapolis" },
-  { code: "DFW", city: "Dallas/Fort Worth" },
-  { code: "IAH", city: "Houston" },
-  { code: "AUS", city: "Austin" },
-  { code: "DEN", city: "Denver" },
-  { code: "PHX", city: "Phoenix" },
-  { code: "LAS", city: "Las Vegas" },
-  { code: "LAX", city: "Los Angeles" },
-  { code: "SFO", city: "San Francisco" },
-  { code: "SEA", city: "Seattle" },
-  { code: "YYZ", city: "Toronto" },
-];
+/** Common home airports (shared with the WhatsApp chat, which matches city names to them). */
+// Its own entry point: the web build compiles only this file, not the whole shared package.
+export { HOME_AIRPORTS } from "@tragent/shared/airports";

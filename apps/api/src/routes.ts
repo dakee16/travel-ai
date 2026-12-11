@@ -1,14 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { PlanningError, planTrip, type PlanTripResult, type PlanWriter, type TravelProvider } from "@tragent/agent";
+import { PlanningError, planTrip, type PlanWriter, type TravelProvider } from "@tragent/agent";
 import {
   type Member,
   type Trip,
   computeBalances,
   constraintsSchema,
   destinationSchema,
-  formatDateRange,
   formatMoney,
   fromDecimal,
   isoDate,
@@ -19,10 +18,15 @@ import {
   tripSchema,
 } from "@tragent/shared";
 import { newMemberToken, newTripCode, parseToken, secretMatches } from "./auth.js";
-import { DEFAULT_LIMITS, type Limits, type Rule, waitText } from "./limits.js";
-import { flightSearchUrl, staySearchUrls } from "./booking.js";
+import { DEFAULT_LIMITS, MAX_MEMBERS, type Limits, type Rule, waitText } from "./limits.js";
 import { cleanHandles, payHandlesSchema, payLinks } from "./payLinks.js";
-import type { BookingKind, Choice, Store } from "./store.js";
+import type { Store } from "./store.js";
+import { createBot } from "./whatsapp/bot.js";
+import type { WaSender } from "./whatsapp/client.js";
+import { parseWebhook, signatureValid } from "./whatsapp/webhook.js";
+import { bookingView, canChange, nameOf, publicTrip, withVotes } from "./views.js";
+
+export { publicTrip } from "./views.js";
 
 class NotFound extends Error {}
 class Unprocessable extends Error {}
@@ -37,7 +41,6 @@ class RateLimited extends Error {
   }
 }
 
-const MAX_MEMBERS = 30;
 
 const createTripBody = z.object({
   title: z.string().trim().min(1).max(120),
@@ -58,6 +61,7 @@ const paymentBody = z.object({
   amount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Use an amount like 310 or 310.50"),
 });
 const choiceBody = z.object({ planId: z.string().nullable() });
+const signinBody = z.object({ code: z.string().trim().min(8).max(32) });
 const bookedBody = z.object({ booked: z.boolean() });
 const bookingKind = z.enum(["flight", "stay"]);
 
@@ -71,91 +75,18 @@ const expenseBody = z.object({
   splitAmong: z.array(z.string()).min(1).optional(),
 });
 
-/** What anyone with the link may see: no budgets, no must-haves, no airports. */
-export function publicTrip(trip: Trip) {
-  return {
-    id: trip.id,
-    code: trip.code,
-    title: trip.title,
-    kind: trip.kind,
-    currency: trip.currency,
-    destination: { name: trip.destination.name, airport: trip.destination.airport },
-    dateOptions: trip.dateOptions.map((d) => ({ ...d, label: formatDateRange(d.start, d.end) })),
-    members: trip.members.map((m) => ({ id: m.id, name: m.name, role: m.role, hasAnswered: Boolean(m.constraints) })),
-  };
-}
-
-const nameOf = (trip: Trip) => (id: string) => trip.members.find((m) => m.id === id)?.name ?? "Someone";
-
-/** The organizer, or one of the people involved, can change or delete something. */
-function canChange(trip: Trip, me: Member, involved: (string | undefined)[]) {
-  return me.role === "organizer" || involved.includes(me.id);
-}
-
-/** Plans plus the vote count for each and the plan the organizer locked in. */
-function withVotes(result: PlanTripResult, votes: Record<string, string>, me?: string, choice: Choice | null = null) {
-  const tally: Record<string, number> = {};
-  for (const planId of Object.values(votes)) tally[planId] = (tally[planId] ?? 0) + 1;
-  const chosen = choice && result.plans.some((p) => p.id === choice.planId) ? choice : null;
-  return { ...result, votes: { tally, total: Object.keys(votes).length, mine: me ? (votes[me] ?? null) : null }, choice: chosen };
-}
-
-/**
- * Who books what once a plan is locked in: each person their own flight,
- * the organizer the stay for everyone. Links come pre-filled.
- */
-function bookingView(
-  trip: Trip,
-  result: PlanTripResult | undefined,
-  choice: Choice | null,
-  booked: { memberId: string; kind: BookingKind }[],
-  me?: Member,
-) {
-  const plan = choice && result?.plans.find((p) => p.id === choice.planId);
-  if (!plan || !result) return { chosen: null };
-  const has = (memberId: string, kind: BookingKind) => booked.some((b) => b.memberId === memberId && b.kind === kind);
-  const organizer = trip.members.find((m) => m.role === "organizer");
-  const { start: checkIn, end: checkOut } = result.dateOption;
-  const guests = plan.facts.groupSize;
-  const stay = {
-    guests,
-    rooms: Math.max(1, Math.ceil(guests / 2)),
-    links: {
-      ...(plan.links.stay ? { direct: plan.links.stay } : {}),
-      ...staySearchUrls({ place: trip.destination.name, checkIn, checkOut, guests, rooms: Math.max(1, Math.ceil(guests / 2)) }),
-    },
-  };
-  const flightFor = (origin: string | undefined) => {
-    const fact = origin ? plan.facts.flights.find((f) => f.origin === origin) : undefined;
-    if (!fact) return null;
-    return {
-      ...fact,
-      url:
-        plan.links.flights[fact.origin] ??
-        flightSearchUrl({ origin: fact.origin, destination: trip.destination.airport, depart: checkIn, return: checkOut }),
-    };
-  };
-  return {
-    chosen: { planId: plan.id, letter: plan.facts.letter, stayName: plan.facts.stayName, dates: result.dates, chosenAt: choice.chosenAt },
-    stayBooker: organizer ? { memberId: organizer.id, name: organizer.name } : null,
-    stay,
-    group: trip.members.map((m) => ({
-      memberId: m.id,
-      name: m.name,
-      role: m.role,
-      going: !result.cannotMake.includes(m.name) && Boolean(m.constraints),
-      flightBooked: has(m.id, "flight"),
-      ...(m.id === organizer?.id ? { stayBooked: has(m.id, "stay") } : {}),
-    })),
-    mine: me
-      ? {
-          flight: flightFor(me.constraints?.origin),
-          flightBooked: has(me.id, "flight"),
-          isStayBooker: me.id === organizer?.id,
-          stayBooked: has(me.id, "stay"),
-        }
-      : null,
-  };
+export interface WhatsAppDeps {
+  sender: WaSender;
+  /** Meta app secret: checks that webhooks really come from Meta. */
+  appSecret?: string;
+  /** Off only for local testing with a fake sender. */
+  requireSignature: boolean;
+  /** The word you also type into Meta's webhook settings. */
+  verifyToken?: string;
+  /** Approved template for messages more than 24 hours after someone's last message. */
+  template?: { name: string; language: string };
+  /** The website, for trip page links in messages. */
+  webUrl?: string;
 }
 
 export interface AppDeps {
@@ -163,15 +94,31 @@ export interface AppDeps {
   provider: TravelProvider;
   writer?: PlanWriter;
   limits?: Limits;
+  /** WhatsApp chat; off when not configured. */
+  whatsapp?: WhatsAppDeps;
+  /** Secret Vercel Cron sends, so only the scheduler can trigger reminders. */
+  cronSecret?: string;
+  /** Keeps work going after the response is sent (Vercel's waitUntil). */
+  defer?: (work: Promise<unknown>) => void;
 }
+
+const LINK_CODE_MINUTES = 60;
 
 /** The caller's network address. Vercel sets x-real-ip and overwrites x-forwarded-for, so neither can be faked. */
 function ipOf(c: Context) {
   return c.req.header("x-real-ip") ?? c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
 }
 
-export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS }: AppDeps) {
+export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS, whatsapp, cronSecret, defer }: AppDeps) {
   const app = new Hono();
+  const bot = whatsapp
+    ? createBot({ store, sender: whatsapp.sender, provider, writer, limits, webUrl: whatsapp.webUrl, template: whatsapp.template })
+    : undefined;
+  /** Background work (WhatsApp messages) that shouldn't hold up the response. */
+  const later = (label: string, work: () => Promise<unknown>) => {
+    const p = work().catch((err) => console.error(`${label} failed:`, err));
+    if (defer) defer(p);
+  };
 
   app.onError((err, c) => {
     if (err instanceof z.ZodError) return c.json({ error: "invalid_request", message: err.issues[0]?.message, issues: err.issues }, 400);
@@ -205,9 +152,9 @@ export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS }: 
   const requireMember = async (c: Context, trip: Trip): Promise<Member> => {
     const parsed = parseToken(c.req.header("authorization"));
     if (!parsed) throw new Unauthorized("Join the trip first.");
-    const hash = await store.getTokenHash(trip.id, parsed.memberId);
     const member = trip.members.find((m) => m.id === parsed.memberId);
-    if (!hash || !member || !secretMatches(parsed.secret, hash)) throw new Unauthorized("That sign-in isn't valid for this trip.");
+    const hashes = member ? await store.getTokenHashes(trip.id, parsed.memberId) : [];
+    if (!member || !hashes.some((h) => secretMatches(parsed.secret, h))) throw new Unauthorized("That sign-in isn't valid for this trip.");
     return member;
   };
 
@@ -217,7 +164,55 @@ export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS }: 
   app.get("/", (c) => c.json({ name: "Tragent API", docs: "See README.md for routes", health: "/health" }));
   app.get("/health", async (c) => {
     const db = await store.check();
-    return c.json({ ok: db.ok, store: store.kind, ...(db.ok ? {} : { db }), provider: provider.name, writer: writer?.name ?? "template" });
+    return c.json({
+      ok: db.ok,
+      store: store.kind,
+      ...(db.ok ? {} : { db }),
+      provider: provider.name,
+      writer: writer?.name ?? "template",
+      whatsapp: !whatsapp ? "off" : whatsapp.requireSignature && !whatsapp.appSecret ? "missing WHATSAPP_APP_SECRET" : "on",
+    });
+  });
+
+  // Whether WhatsApp is on, and the number to message (for "Join on WhatsApp").
+  app.get("/whatsapp", async (c) => {
+    const number = whatsapp ? await whatsapp.sender.number().catch(() => undefined) : undefined;
+    return c.json({ available: Boolean(number), ...(number ? { number } : {}) });
+  });
+
+  // Meta checks the webhook URL once, when you save it in the app dashboard.
+  app.get("/webhooks/whatsapp", (c) => {
+    const ok = whatsapp?.verifyToken && c.req.query("hub.mode") === "subscribe" && c.req.query("hub.verify_token") === whatsapp.verifyToken;
+    return ok ? c.text(c.req.query("hub.challenge") ?? "") : c.text("Verify token doesn't match WHATSAPP_VERIFY_TOKEN.", 403);
+  });
+
+  // Messages people send Tragent. Answer Meta straight away; replies go out in the background.
+  app.post("/webhooks/whatsapp", async (c) => {
+    if (!whatsapp || !bot) return c.text("WhatsApp isn't set up on this server.", 503);
+    const raw = await c.req.text();
+    if (whatsapp.requireSignature) {
+      if (!whatsapp.appSecret) {
+        console.error("WhatsApp: a webhook arrived but WHATSAPP_APP_SECRET isn't set, so it was refused.");
+        return c.text("Set WHATSAPP_APP_SECRET.", 503);
+      }
+      if (!signatureValid(raw, c.req.header("x-hub-signature-256"), whatsapp.appSecret)) return c.text("Bad signature.", 401);
+    }
+    let body: unknown;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return c.text("Not JSON.", 400);
+    }
+    for (const message of parseWebhook(body)) later("WhatsApp message", () => bot.handle(message));
+    return c.text("ok");
+  });
+
+  // Daily reminders on WhatsApp (Vercel Cron, see vercel.json).
+  app.get("/cron/nudges", async (c) => {
+    if (!cronSecret) return c.json({ error: "not_configured", message: "Set CRON_SECRET to turn on reminders." }, 503);
+    if (c.req.header("authorization") !== `Bearer ${cronSecret}`) throw new Unauthorized("Only the scheduler can run reminders.");
+    if (!bot) return c.json({ ok: true, whatsapp: false, sent: 0 });
+    return c.json({ ok: true, whatsapp: true, ...(await bot.nudge()) });
   });
 
   // Organizer starts a trip and gets their own token back.
@@ -261,7 +256,11 @@ export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS }: 
   app.get("/trips/:ref/me", async (c) => {
     const trip = await loadTrip(c.req.param("ref"));
     const me = await requireMember(c, trip);
-    const [votes, handles] = await Promise.all([store.getVotes(trip.id), store.getPayHandles(trip.id)]);
+    const [votes, handles, onWhatsApp] = await Promise.all([
+      store.getVotes(trip.id),
+      store.getPayHandles(trip.id),
+      whatsapp ? store.waMembers(trip.id) : Promise.resolve([]),
+    ]);
     return c.json({
       id: me.id,
       name: me.name,
@@ -269,7 +268,33 @@ export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS }: 
       constraints: me.constraints ?? null,
       vote: votes[me.id] ?? null,
       payHandles: handles[me.id] ?? {},
+      whatsapp: { connected: onWhatsApp.some((w) => w.memberId === me.id) },
     });
+  });
+
+  // "Continue on WhatsApp": a wa.me link with a one-time code that connects this chat to you.
+  app.post("/trips/:ref/me/whatsapp", async (c) => {
+    const trip = await loadTrip(c.req.param("ref"));
+    const me = await requireMember(c, trip);
+    const number = whatsapp ? await whatsapp.sender.number().catch(() => undefined) : undefined;
+    if (!number) throw new Unprocessable("WhatsApp isn't available yet.");
+    await enforce(`walink:${me.id}:h`, limits.answersPerMemberHour, "Lots of WhatsApp links this hour.");
+    const code = newTripCode(8);
+    await store.putCode(code, me.id, "whatsapp", new Date(Date.now() + LINK_CODE_MINUTES * 60_000).toISOString());
+    const message = `Hi Tragent! Connect me to "${trip.title}" (code: ${code})`;
+    return c.json({ url: `https://wa.me/${number}?text=${encodeURIComponent(message)}`, expiresInMinutes: LINK_CODE_MINUTES });
+  });
+
+  // A one-time link from the WhatsApp chat signs that person in on the site.
+  app.post("/trips/:ref/signin", async (c) => {
+    const trip = await loadTrip(c.req.param("ref"));
+    const { code } = signinBody.parse(await c.req.json());
+    await enforce(`signin:ip:${ipOf(c)}:h`, limits.joinPerIpHour, "Lots of sign-ins from this network just now.");
+    const found = await store.takeCode(code, "signin");
+    if (!found || found.tripId !== trip.id) throw new Unauthorized("That sign-in link has expired or was already used. Ask Tragent on WhatsApp for a new one: reply TRIP.");
+    const { token, hash } = newMemberToken(found.memberId);
+    await store.addToken(trip.id, found.memberId, hash);
+    return c.json({ memberId: found.memberId, token });
   });
 
   // Dates, private budget, airport and must-haves.
@@ -282,6 +307,7 @@ export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS }: 
     if (unknown.length) throw new Unprocessable(`Unknown date options: ${unknown.join(", ")}`);
     if (constraints.budget.currency !== trip.currency) throw new Unprocessable(`Enter your budget in ${trip.currency}.`);
     await store.setConstraints(trip.id, me.id, constraints);
+    if (bot && !me.constraints) later("WhatsApp: telling the organizer", () => bot.answered(trip.id, me.id));
     return c.body(null, 204);
   });
 
@@ -297,6 +323,7 @@ export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS }: 
     await enforce("plans:all:d", limits.plansGlobalDay, "Tragent has reached today's planning limit.");
     const result = await planTrip(trip, { provider, writer });
     await store.setPlans(trip.id, result);
+    if (bot) later("WhatsApp: sending plans", () => bot.plansReady(trip.id));
     return c.json(withVotes(result, {}, me.id), 201);
   });
 
@@ -318,6 +345,7 @@ export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS }: 
     const result = await store.getPlans(trip.id);
     if (planId && !result?.plans.some((p) => p.id === planId)) throw new NotFound("That plan isn't in the latest round.");
     await store.setChoice(trip.id, planId);
+    if (bot && planId) later("WhatsApp: sending what to book", () => bot.planChosen(trip.id));
     return c.json(bookingView(trip, result, await store.getChoice(trip.id), await store.listBooked(trip.id), me));
   });
 

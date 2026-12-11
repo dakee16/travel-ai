@@ -104,3 +104,16 @@ describe("paybacks already made", () => {
     expect(() => applyPaymentsForTest(new Map(), [{ from: "a", to: "b", amount: { amount: 1, currency: "EUR" } }], "USD")).toThrow(/EUR/);
   });
 });
+
+describe("finding home airports", async () => {
+  const { findAirports } = await import("../src/airports.js");
+  const codes = (s: string) => findAirports(s).map((a) => a.code);
+  it("takes codes, cities and nicknames", () => {
+    expect(codes("jfk")).toEqual(["JFK"]);
+    expect(codes("Boston")).toEqual(["BOS"]);
+    expect(codes("NYC")).toEqual(["JFK", "LGA", "EWR"]);
+    expect(codes("chicago")).toEqual(["ORD", "MDW"]);
+    expect(codes("OAK")).toEqual(["OAK"]);
+    expect(codes("Atlantis")).toEqual([]);
+  });
+});

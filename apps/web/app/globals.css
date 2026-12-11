@@ -639,3 +639,16 @@ a.chip {
 .card.nudge {
   border-color: rgba(94, 219, 197, 0.45);
 }
+
+/* WhatsApp */
+.wa-card {
+  border-color: rgba(37, 211, 102, 0.35);
+}
+.wa-dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: #25d366;
+  box-shadow: 0 0 12px rgba(37, 211, 102, 0.6);
+}

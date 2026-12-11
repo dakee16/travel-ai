@@ -16,6 +16,43 @@ export interface StoredExpense {
   addedBy?: string;
 }
 
+/** Where someone is in the WhatsApp questions, and which trip they're talking about. */
+export interface WaState {
+  tripId?: string;
+  memberId?: string;
+  /** The question waiting for an answer. */
+  ask?: "join_name" | "dates" | "budget" | "origin" | "must_haves";
+  /** Answers so far; saved together after the last question. */
+  draft?: { dateOptionIds?: string[]; budget?: number; origin?: string; mustHaves?: string[] };
+  /** A trip they asked to join, waiting on the name to join as. */
+  joinTripId?: string;
+}
+
+/** Someone who has messaged Tragent on WhatsApp. */
+export interface WaContact {
+  id: string;
+  /** WhatsApp's business-scoped user id, e.g. "US.1349…" (present since April 2026). */
+  userId?: string;
+  /** Their number, digits only, when WhatsApp shares it. */
+  phone?: string;
+  profileName?: string;
+  state: WaState;
+  /** Tragent can send free-form messages for 24 hours after this. */
+  lastInboundAt?: string;
+  /** Replied STOP: no updates or reminders, only answers to their own messages. */
+  optedOut: boolean;
+}
+
+/** A trip member who is connected on WhatsApp. */
+export interface WaMember {
+  memberId: string;
+  contact: WaContact;
+  nudges: number;
+  nudgedAt?: string;
+}
+
+export type CodePurpose = "whatsapp" | "signin";
+
 /** A payback someone already made, e.g. Sam paid Maya $310. */
 export interface StoredPayment {
   id: string;
@@ -38,7 +75,26 @@ export interface Store {
   /** Finds a trip by its id or by the short code in its link. */
   getTrip(idOrCode: string): Promise<Trip | undefined>;
   addMember(tripId: string, member: Member, tokenHash: string): Promise<void>;
-  getTokenHash(tripId: string, memberId: string): Promise<string | undefined>;
+  /** Hashes of every sign-in token this member has (the first from joining, more from sign-in links). */
+  getTokenHashes(tripId: string, memberId: string): Promise<string[]>;
+  addToken(tripId: string, memberId: string, tokenHash: string): Promise<void>;
+  /** One-time codes: connect WhatsApp to a member, or sign a WhatsApp member in on the site. */
+  putCode(code: string, memberId: string, purpose: CodePurpose, expiresAt: string): Promise<void>;
+  /** Uses up a code. Undefined if it doesn't exist, is for something else, or has expired. */
+  takeCode(code: string, purpose: CodePurpose): Promise<{ tripId: string; memberId: string } | undefined>;
+  findWaContact(ids: { userId?: string; phone?: string }): Promise<WaContact | undefined>;
+  getWaContact(id: string): Promise<WaContact | undefined>;
+  saveWaContact(contact: WaContact): Promise<void>;
+  /** Connects a WhatsApp contact to a trip member (and away from anyone else on that trip). */
+  linkWa(tripId: string, memberId: string, contactId: string): Promise<void>;
+  waMembers(tripId: string): Promise<WaMember[]>;
+  /** The trips a contact is on, most recently joined first. */
+  waTrips(contactId: string): Promise<{ tripId: string; memberId: string }[]>;
+  noteWaNudge(tripId: string, memberId: string): Promise<void>;
+  /** Members on WhatsApp who could get a reminder now: under 3 so far, none in the last 20 hours. */
+  waNudgeCandidates(): Promise<{ tripId: string; memberId: string }[]>;
+  /** True the first time a WhatsApp message id is seen. */
+  markWaSeen(messageId: string): Promise<boolean>;
   setConstraints(tripId: string, memberId: string, constraints: Constraints): Promise<void>;
   /** Saves a new round of plans; votes on the previous round are cleared. */
   setPlans(tripId: string, result: PlanTripResult): Promise<void>;
@@ -99,6 +155,13 @@ export class MemoryStore implements Store {
   private payments = new Map<string, StoredPayment[]>();
   private handles = new Map<string, Record<string, PayHandles>>();
   private booked = new Map<string, Set<string>>();
+  private extraTokens = new Map<string, string[]>();
+  private codesByValue = new Map<string, { tripId: string; memberId: string; purpose: CodePurpose; expiresAt: string }>();
+  private contacts = new Map<string, WaContact>();
+  /** `${tripId}:${memberId}` → WhatsApp link and reminders. */
+  private waLinks = new Map<string, { contactId: string; nudges: number; nudgedAt?: string }>();
+  private joinedAt = new Map<string, number>();
+  private seen = new Set<string>();
 
   constructor(private readonly now: () => number = Date.now) {}
 
@@ -106,7 +169,10 @@ export class MemoryStore implements Store {
     this.trips.set(trip.id, structuredClone(trip));
     if (trip.code) this.codes.set(trip.code, trip.id);
     const organizer = trip.members.find((m) => m.role === "organizer");
-    if (organizer) this.tokens.set(`${trip.id}:${organizer.id}`, organizerTokenHash);
+    if (organizer) {
+      this.tokens.set(`${trip.id}:${organizer.id}`, organizerTokenHash);
+      this.joinedAt.set(`${trip.id}:${organizer.id}`, this.now());
+    }
   }
 
   async getTrip(idOrCode: string) {
@@ -117,10 +183,113 @@ export class MemoryStore implements Store {
   async addMember(tripId: string, member: Member, tokenHash: string) {
     this.mustGet(tripId).members.push(structuredClone(member));
     this.tokens.set(`${tripId}:${member.id}`, tokenHash);
+    this.joinedAt.set(`${tripId}:${member.id}`, this.now());
   }
 
-  async getTokenHash(tripId: string, memberId: string) {
-    return this.tokens.get(`${tripId}:${memberId}`);
+  async getTokenHashes(tripId: string, memberId: string) {
+    const key = `${tripId}:${memberId}`;
+    const first = this.tokens.get(key);
+    return first ? [first, ...(this.extraTokens.get(key) ?? [])] : [];
+  }
+
+  async addToken(tripId: string, memberId: string, tokenHash: string) {
+    const key = `${tripId}:${memberId}`;
+    this.extraTokens.set(key, [...(this.extraTokens.get(key) ?? []), tokenHash]);
+  }
+
+  async putCode(code: string, memberId: string, purpose: CodePurpose, expiresAt: string) {
+    const tripId = [...this.trips.values()].find((t) => t.members.some((m) => m.id === memberId))?.id;
+    if (tripId) this.codesByValue.set(code, { tripId, memberId, purpose, expiresAt });
+  }
+
+  async takeCode(code: string, purpose: CodePurpose) {
+    const found = this.codesByValue.get(code);
+    if (!found || found.purpose !== purpose) return undefined;
+    this.codesByValue.delete(code);
+    if (Date.parse(found.expiresAt) < this.now()) return undefined;
+    return { tripId: found.tripId, memberId: found.memberId };
+  }
+
+  async findWaContact({ userId, phone }: { userId?: string; phone?: string }) {
+    const all = [...this.contacts.values()];
+    const match = (userId && all.find((c) => c.userId === userId)) || (phone && all.find((c) => c.phone === phone));
+    return match ? structuredClone(match) : undefined;
+  }
+
+  async getWaContact(id: string) {
+    const c = this.contacts.get(id);
+    return c ? structuredClone(c) : undefined;
+  }
+
+  async saveWaContact(contact: WaContact) {
+    const before = this.contacts.get(contact.id);
+    this.contacts.set(contact.id, {
+      ...structuredClone(contact),
+      userId: contact.userId ?? before?.userId,
+      phone: contact.phone ?? before?.phone,
+    });
+  }
+
+  async linkWa(tripId: string, memberId: string, contactId: string) {
+    for (const [key, link] of this.waLinks) {
+      if (key.startsWith(`${tripId}:`) && link.contactId === contactId) this.waLinks.delete(key);
+    }
+    const key = `${tripId}:${memberId}`;
+    this.waLinks.set(key, { nudges: 0, ...this.waLinks.get(key), contactId });
+  }
+
+  async waMembers(tripId: string) {
+    const out: WaMember[] = [];
+    for (const [key, link] of this.waLinks) {
+      const [t, memberId] = key.split(":") as [string, string];
+      const contact = this.contacts.get(link.contactId);
+      if (t === tripId && contact) {
+        out.push({ memberId, contact: structuredClone(contact), nudges: link.nudges, ...(link.nudgedAt ? { nudgedAt: link.nudgedAt } : {}) });
+      }
+    }
+    return out;
+  }
+
+  async waTrips(contactId: string) {
+    return [...this.waLinks]
+      .filter(([, link]) => link.contactId === contactId)
+      .map(([key]) => {
+        const [tripId, memberId] = key.split(":") as [string, string];
+        return { tripId, memberId, at: this.joinedAt.get(key) ?? 0 };
+      })
+      .sort((a, b) => b.at - a.at)
+      .map(({ tripId, memberId }) => ({ tripId, memberId }));
+  }
+
+  async noteWaNudge(tripId: string, memberId: string) {
+    const link = this.waLinks.get(`${tripId}:${memberId}`);
+    if (link) Object.assign(link, { nudges: link.nudges + 1, nudgedAt: new Date(this.now()).toISOString() });
+  }
+
+  async waNudgeCandidates() {
+    const now = this.now();
+    return [...this.waLinks]
+      .filter(([key, link]) => {
+        const contact = this.contacts.get(link.contactId);
+        const joined = this.joinedAt.get(key) ?? now;
+        return (
+          contact &&
+          !contact.optedOut &&
+          link.nudges < 3 &&
+          (!link.nudgedAt || Date.parse(link.nudgedAt) < now - 20 * 3600_000) &&
+          joined > now - 60 * DAY_SECONDS * 1000
+        );
+      })
+      .map(([key]) => {
+        const [tripId, memberId] = key.split(":") as [string, string];
+        return { tripId, memberId };
+      });
+  }
+
+  async markWaSeen(messageId: string) {
+    if (this.seen.has(messageId)) return false;
+    this.seen.add(messageId);
+    return true;
   }
 
   async setConstraints(tripId: string, memberId: string, constraints: Constraints) {

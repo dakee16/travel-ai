@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { api, ApiError, type BookingView, type Me, type PlansResult, type PublicTrip } from "@/lib/api";
+import { api, ApiError, type BookingView, type Me, type PlansResult, type PublicTrip, type WhatsAppInfo } from "@/lib/api";
 import { ago, dollars } from "@/lib/format";
 import { clearSession, loadSession, saveSession, type Session } from "@/lib/session";
 import { priceNote } from "@/lib/sources";
@@ -12,6 +12,7 @@ import { ExpensesPanel } from "./ExpensesPanel";
 import { Members } from "./Members";
 import { PlanCard } from "./PlanCard";
 import { ShareCard } from "./ShareCard";
+import { WhatsAppCard, joinOnWhatsAppUrl } from "./WhatsAppCard";
 
 const POLL_MS = 10_000;
 const MUST_HAVE_TEXT: Record<string, string> = {
@@ -35,6 +36,11 @@ export function TripPage({ code }: { code: string }) {
   const [voting, setVoting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<"trip" | "expenses">("trip");
+  const [whatsapp, setWhatsapp] = useState<WhatsAppInfo | null>(null);
+
+  useEffect(() => {
+    api.whatsapp().then(setWhatsapp, () => setWhatsapp(null));
+  }, []);
 
   // #expenses in the address opens the Expenses tab (and survives a reload).
   useEffect(() => {
@@ -78,11 +84,27 @@ export function TripPage({ code }: { code: string }) {
     [code, session],
   );
 
-  // First load: pick up this browser's place in the trip, if any.
+  // First load: pick up this browser's place in the trip, if any. A one-time
+  // link from the WhatsApp chat (?s=…) signs that person in on this browser.
   useEffect(() => {
-    const s = loadSession(code);
-    setSession(s);
-    void refresh(s);
+    void (async () => {
+      let s = loadSession(code);
+      const url = new URL(window.location.href);
+      const signin = url.searchParams.get("s");
+      if (signin) {
+        url.searchParams.delete("s");
+        window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+        try {
+          const signed = await api.signIn(code, signin);
+          s = { memberId: signed.memberId, token: signed.token };
+          saveSession(code, s);
+        } catch (err) {
+          setError(err instanceof ApiError ? err.message : "That sign-in link didn't work.");
+        }
+      }
+      setSession(s);
+      await refresh(s);
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code]);
 
@@ -188,7 +210,7 @@ export function TripPage({ code }: { code: string }) {
 
   const youSection = (
     <>
-      {!session && <JoinCard onJoin={join} />}
+      {!session && <JoinCard onJoin={join} whatsappUrl={whatsapp?.number ? joinOnWhatsAppUrl(whatsapp.number, trip) : undefined} />}
 
         {session && !me && (
           <section className="glass card row" style={{ justifyContent: "center", minHeight: 100 }}>
@@ -236,7 +258,15 @@ export function TripPage({ code }: { code: string }) {
         )}
     </>
   );
-  const shareSection = me && <ShareCard trip={trip} />;
+  const whatsappSection = me && session && whatsapp?.available && (
+    <WhatsAppCard trip={trip} token={session.token} connected={Boolean(me.whatsapp?.connected)} />
+  );
+  const shareSection = me && (
+    <>
+      {whatsappSection}
+      <ShareCard trip={trip} />
+    </>
+  );
   const organizerSection = isOrganizer && (
           <section className="glass card stack" style={{ gap: 12 }}>
             <h2>{plans ? "Need different options?" : "Ready for plans?"}</h2>
@@ -380,7 +410,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function JoinCard({ onJoin }: { onJoin: (name: string) => Promise<void> }) {
+function JoinCard({ onJoin, whatsappUrl }: { onJoin: (name: string) => Promise<void>; whatsappUrl?: string }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -408,6 +438,11 @@ function JoinCard({ onJoin }: { onJoin: (name: string) => Promise<void> }) {
       <button className="btn primary block" disabled={busy || !name.trim()}>
         {busy ? <span className="spinner" /> : "Join"}
       </button>
+      {whatsappUrl && (
+        <p className="small muted" style={{ textAlign: "center", margin: 0 }}>
+          Rather chat? <a href={whatsappUrl}>Join on WhatsApp</a>
+        </p>
+      )}
     </form>
   );
 }

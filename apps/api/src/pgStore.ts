@@ -1,7 +1,18 @@
 import type { PlanTripResult } from "@tragent/agent";
 import type { Constraints, DateOption, Member, PublicPlan, Trip } from "@tragent/shared";
 import type { PayHandles } from "./payLinks.js";
-import type { BookingKind, Choice, Store, StoreCheck, StoredExpense, StoredPayment } from "./store.js";
+import type {
+  BookingKind,
+  Choice,
+  CodePurpose,
+  Store,
+  StoreCheck,
+  StoredExpense,
+  StoredPayment,
+  WaContact,
+  WaMember,
+  WaState,
+} from "./store.js";
 
 /** The slice of a Postgres client we use: node-postgres and PGlite both fit. */
 export interface Db {
@@ -44,7 +55,69 @@ export const AUTO_MIGRATIONS: { name: string; statements: string[] }[] = [
     name: "0006_pay_handles",
     statements: [`alter table public.trip_members add column if not exists pay_handles jsonb not null default '{}'`],
   },
+  {
+    name: "0007_whatsapp",
+    statements: [
+      `create table if not exists public.wa_contacts (
+         id uuid primary key default gen_random_uuid(),
+         user_id text unique,
+         phone text unique,
+         profile_name text,
+         state jsonb not null default '{}',
+         last_inbound_at timestamptz,
+         opted_out boolean not null default false,
+         created_at timestamptz not null default now()
+       )`,
+      `alter table public.wa_contacts enable row level security`,
+      `alter table public.trip_members add column if not exists wa_contact_id uuid references public.wa_contacts (id) on delete set null`,
+      `alter table public.trip_members add column if not exists wa_nudges int not null default 0`,
+      `alter table public.trip_members add column if not exists wa_nudged_at timestamptz`,
+      `create unique index if not exists trip_members_one_wa_per_trip on public.trip_members (trip_id, wa_contact_id)`,
+      `create table if not exists public.member_codes (
+         code text primary key,
+         trip_member_id uuid not null references public.trip_members (id) on delete cascade,
+         purpose text not null check (purpose in ('whatsapp', 'signin')),
+         expires_at timestamptz not null
+       )`,
+      `alter table public.member_codes enable row level security`,
+      `create table if not exists public.member_sessions (
+         token_hash text primary key,
+         trip_member_id uuid not null references public.trip_members (id) on delete cascade,
+         created_at timestamptz not null default now()
+       )`,
+      `alter table public.member_sessions enable row level security`,
+      `create table if not exists public.wa_seen (
+         message_id text primary key,
+         seen_at timestamptz not null default now()
+       )`,
+      `alter table public.wa_seen enable row level security`,
+    ],
+  },
 ];
+
+interface ContactRow {
+  id: string;
+  user_id: string | null;
+  phone: string | null;
+  profile_name: string | null;
+  state: WaState | null;
+  last_inbound_at: Date | string | null;
+  opted_out: boolean;
+}
+
+const CONTACT_COLUMNS = "c.id, c.user_id, c.phone, c.profile_name, c.state, c.last_inbound_at, c.opted_out";
+
+function contactFrom(r: ContactRow): WaContact {
+  return {
+    id: r.id,
+    ...(r.user_id ? { userId: r.user_id } : {}),
+    ...(r.phone ? { phone: r.phone } : {}),
+    ...(r.profile_name ? { profileName: r.profile_name } : {}),
+    state: r.state ?? {},
+    ...(r.last_inbound_at ? { lastInboundAt: iso(r.last_inbound_at) } : {}),
+    optedOut: r.opted_out,
+  };
+}
 
 /** Tables the API uses, and the migration that creates each. rate_limits is created on demand. */
 const REQUIRED_TABLES = [
@@ -194,13 +267,148 @@ export class PostgresStore implements Store {
     await this.db.transaction((tx) => this.insertMember(tx, tripId, member, tokenHash));
   }
 
-  async getTokenHash(tripId: string, memberId: string) {
+  async getTokenHashes(tripId: string, memberId: string) {
+    await this.ensureSchema();
     const { rows } = await this.db.query<{ token_hash: string }>(
       `select t.token_hash from member_tokens t join trip_members m on m.id = t.trip_member_id
+       where m.trip_id = $1 and m.id = $2
+       union all
+       select s.token_hash from member_sessions s join trip_members m on m.id = s.trip_member_id
        where m.trip_id = $1 and m.id = $2`,
       [tripId, memberId],
     );
-    return rows[0]?.token_hash;
+    return rows.map((r) => r.token_hash);
+  }
+
+  async addToken(tripId: string, memberId: string, tokenHash: string) {
+    await this.ensureSchema();
+    await this.db.query(
+      `insert into member_sessions (token_hash, trip_member_id) select $3, id from trip_members where trip_id = $1 and id = $2`,
+      [tripId, memberId, tokenHash],
+    );
+  }
+
+  async putCode(code: string, memberId: string, purpose: CodePurpose, expiresAt: string) {
+    await this.ensureSchema();
+    await this.db.query(`insert into member_codes (code, trip_member_id, purpose, expires_at) values ($1, $2, $3, $4)`, [
+      code,
+      memberId,
+      purpose,
+      expiresAt,
+    ]);
+    // Now and then, clear out codes nobody used.
+    if (Math.random() < 0.05) await this.db.query(`delete from member_codes where expires_at < now()`);
+  }
+
+  async takeCode(code: string, purpose: CodePurpose) {
+    await this.ensureSchema();
+    const { rows } = await this.db.query<{ trip_id: string; id: string; live: boolean }>(
+      `delete from member_codes c using trip_members m
+       where c.code = $1 and c.purpose = $2 and m.id = c.trip_member_id
+       returning m.trip_id, m.id, c.expires_at > now() as live`,
+      [code, purpose],
+    );
+    const row = rows[0];
+    return row?.live ? { tripId: row.trip_id, memberId: row.id } : undefined;
+  }
+
+  async findWaContact({ userId, phone }: { userId?: string; phone?: string }) {
+    await this.ensureSchema();
+    const { rows } = await this.db.query<ContactRow>(
+      `select ${CONTACT_COLUMNS} from wa_contacts c
+       where ($1::text is not null and c.user_id = $1) or ($2::text is not null and c.phone = $2)
+       order by (c.user_id is not distinct from $1) desc limit 1`,
+      [userId ?? null, phone ?? null],
+    );
+    return rows[0] ? contactFrom(rows[0]) : undefined;
+  }
+
+  async getWaContact(id: string) {
+    if (!UUID.test(id)) return undefined;
+    await this.ensureSchema();
+    const { rows } = await this.db.query<ContactRow>(`select ${CONTACT_COLUMNS} from wa_contacts c where c.id = $1`, [id]);
+    return rows[0] ? contactFrom(rows[0]) : undefined;
+  }
+
+  async saveWaContact(c: WaContact) {
+    await this.ensureSchema();
+    await this.db.query(
+      `insert into wa_contacts (id, user_id, phone, profile_name, state, last_inbound_at, opted_out)
+       values ($1, $2, $3, $4, $5, $6, $7)
+       on conflict (id) do update set
+         user_id = coalesce(excluded.user_id, wa_contacts.user_id),
+         phone = coalesce(excluded.phone, wa_contacts.phone),
+         profile_name = coalesce(excluded.profile_name, wa_contacts.profile_name),
+         state = excluded.state, last_inbound_at = excluded.last_inbound_at, opted_out = excluded.opted_out`,
+      [c.id, c.userId ?? null, c.phone ?? null, c.profileName ?? null, JSON.stringify(c.state), c.lastInboundAt ?? null, c.optedOut],
+    );
+  }
+
+  async linkWa(tripId: string, memberId: string, contactId: string) {
+    await this.ensureSchema();
+    await this.db.transaction(async (tx) => {
+      await tx.query(`update trip_members set wa_contact_id = null where trip_id = $1 and wa_contact_id = $2 and id <> $3`, [
+        tripId,
+        contactId,
+        memberId,
+      ]);
+      await tx.query(`update trip_members set wa_contact_id = $3 where trip_id = $1 and id = $2`, [tripId, memberId, contactId]);
+    });
+  }
+
+  async waMembers(tripId: string): Promise<WaMember[]> {
+    await this.ensureSchema();
+    const { rows } = await this.db.query<ContactRow & { member_id: string; wa_nudges: number; wa_nudged_at: Date | string | null }>(
+      `select m.id as member_id, m.wa_nudges, m.wa_nudged_at, ${CONTACT_COLUMNS}
+       from trip_members m join wa_contacts c on c.id = m.wa_contact_id
+       where m.trip_id = $1 order by m.joined_at, m.id`,
+      [tripId],
+    );
+    return rows.map((r) => ({
+      memberId: r.member_id,
+      contact: contactFrom(r),
+      nudges: Number(r.wa_nudges),
+      ...(r.wa_nudged_at ? { nudgedAt: iso(r.wa_nudged_at) } : {}),
+    }));
+  }
+
+  async waTrips(contactId: string) {
+    if (!UUID.test(contactId)) return [];
+    await this.ensureSchema();
+    const { rows } = await this.db.query<{ trip_id: string; id: string }>(
+      `select trip_id, id from trip_members where wa_contact_id = $1 order by joined_at desc, id`,
+      [contactId],
+    );
+    return rows.map((r) => ({ tripId: r.trip_id, memberId: r.id }));
+  }
+
+  async noteWaNudge(tripId: string, memberId: string) {
+    await this.ensureSchema();
+    await this.db.query(`update trip_members set wa_nudges = wa_nudges + 1, wa_nudged_at = now() where trip_id = $1 and id = $2`, [
+      tripId,
+      memberId,
+    ]);
+  }
+
+  async waNudgeCandidates() {
+    await this.ensureSchema();
+    const { rows } = await this.db.query<{ trip_id: string; id: string }>(
+      `select m.trip_id, m.id from trip_members m join wa_contacts c on c.id = m.wa_contact_id
+       where not c.opted_out and m.wa_nudges < 3
+         and (m.wa_nudged_at is null or m.wa_nudged_at < now() - interval '20 hours')
+         and m.joined_at > now() - interval '60 days'
+       order by m.joined_at`,
+    );
+    return rows.map((r) => ({ tripId: r.trip_id, memberId: r.id }));
+  }
+
+  async markWaSeen(messageId: string) {
+    await this.ensureSchema();
+    const { rows } = await this.db.query(`insert into wa_seen (message_id) values ($1) on conflict do nothing returning message_id`, [
+      messageId,
+    ]);
+    if (Math.random() < 0.01) await this.db.query(`delete from wa_seen where seen_at < now() - interval '7 days'`);
+    return rows.length > 0;
   }
 
   async setConstraints(tripId: string, memberId: string, c: Constraints) {
