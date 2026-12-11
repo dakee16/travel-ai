@@ -136,3 +136,27 @@ describe("Postgres without migration 0003", () => {
     expect((await store.hit("k", 3600)).hits).toBe(2);
   }, 30_000);
 });
+
+describe("/health database check", () => {
+  it("names tables a migration hasn't created", async () => {
+    const db = await createTestDb();
+    await db.exec("drop table public.member_tokens");
+    const app = createApp({ store: new PostgresStore(pgliteDb(db)), provider: new MockProvider() });
+    const health = (await (await app.request("/health")).json()) as { ok: boolean; db: { missing: string[] } };
+    expect(health.ok).toBe(false);
+    expect(health.db.missing).toEqual(["member_tokens (migration 0002)"]);
+  }, 30_000);
+
+  it("is ok when everything is there", async () => {
+    const app = createApp({ store: new PostgresStore(pgliteDb(pglite)), provider: new MockProvider() });
+    expect(await (await app.request("/health")).json()).toMatchObject({ ok: true, store: "postgres" });
+  });
+
+  it("explains connection failures without leaking details", async () => {
+    const { describeDbError } = await import("../src/pgStore.js");
+    expect(describeDbError({ code: "28P01", message: 'password authentication failed for user "postgres.abc"' })).toBe(
+      "wrong database password in DATABASE_URL",
+    );
+    expect(describeDbError({ code: "ENOTFOUND" })).toMatch(/host not found/);
+  });
+});

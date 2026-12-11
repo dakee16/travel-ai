@@ -108,7 +108,8 @@ export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS }: 
     if (err instanceof NotFound) return c.json({ error: "not_found", message: err.message }, 404);
     if (err instanceof Unprocessable) return c.json({ error: "unprocessable", message: err.message }, 422);
     if (err instanceof PlanningError) return c.json({ error: "cannot_plan", message: err.message }, 422);
-    console.error(err);
+    const code = (err as { code?: string }).code;
+    console.error(`${c.req.method} ${c.req.path} failed${code ? ` (${code})` : ""}:`, err);
     return c.json({ error: "server_error", message: "Something went wrong on our side." }, 500);
   });
 
@@ -138,7 +139,10 @@ export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS }: 
     c.req.header("authorization") ? requireMember(c, trip).catch(() => undefined) : undefined;
 
   app.get("/", (c) => c.json({ name: "Tragent API", docs: "See README.md for routes", health: "/health" }));
-  app.get("/health", (c) => c.json({ ok: true, store: store.kind, provider: provider.name, writer: writer?.name ?? "template" }));
+  app.get("/health", async (c) => {
+    const db = await store.check();
+    return c.json({ ok: db.ok, store: store.kind, ...(db.ok ? {} : { db }), provider: provider.name, writer: writer?.name ?? "template" });
+  });
 
   // Organizer starts a trip and gets their own token back.
   app.post("/trips", async (c) => {

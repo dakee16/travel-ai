@@ -1,6 +1,6 @@
 import type { PlanTripResult } from "@tragent/agent";
 import type { Constraints, DateOption, Member, PublicPlan, Trip } from "@tragent/shared";
-import type { Store, StoredExpense } from "./store.js";
+import type { Store, StoreCheck, StoredExpense } from "./store.js";
 
 /** The slice of a Postgres client we use: node-postgres and PGlite both fit. */
 export interface Db {
@@ -17,6 +17,42 @@ const RATE_LIMITS_DDL = [
   `alter table public.rate_limits enable row level security`,
   `create index if not exists rate_limits_window_start_idx on public.rate_limits (window_start)`,
 ];
+
+/** Tables the API uses, and the migration that creates each. rate_limits is created on demand. */
+const REQUIRED_TABLES = [
+  { table: "trips", migration: "0001" },
+  { table: "trip_members", migration: "0001" },
+  { table: "member_constraints", migration: "0001" },
+  { table: "plans", migration: "0001" },
+  { table: "votes", migration: "0001" },
+  { table: "expenses", migration: "0001" },
+  { table: "member_tokens", migration: "0002" },
+  { table: "plan_rounds", migration: "0002" },
+];
+
+/** A database error in plain words, without hosts, users or passwords. */
+export function describeDbError(err: unknown): string {
+  const e = err as { code?: string; message?: string };
+  switch (e.code) {
+    case "28P01":
+      return "wrong database password in DATABASE_URL";
+    case "28000":
+      return "database user not allowed (check the user in DATABASE_URL)";
+    case "3D000":
+      return "database name in DATABASE_URL doesn't exist";
+    case "ENOTFOUND":
+      return "database host not found (check the host in DATABASE_URL)";
+    case "ECONNREFUSED":
+    case "ETIMEDOUT":
+      return "database refused or timed out (check the host and port in DATABASE_URL)";
+    case "XX000":
+      return /tenant|user not found/i.test(e.message ?? "")
+        ? "Supabase pooler doesn't recognise the user (use the user from the pooler connection string)"
+        : "database internal error";
+    default:
+      return e.code ? `database error ${e.code}` : "couldn't connect to the database";
+  }
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -281,6 +317,23 @@ export class PostgresStore implements Store {
       await this.db.query(`delete from rate_limits where window_start < now() - interval '2 days'`);
     }
     return { hits: Number(rows[0]!.hits), resetIn: Number(rows[0]!.reset_in) };
+  }
+
+  async check(): Promise<StoreCheck> {
+    try {
+      const { rows } = await this.db.query<{ name: string; present: boolean }>(
+        `select t.name, to_regclass('public.' || t.name) is not null as present
+         from unnest($1::text[]) as t(name)`,
+        [REQUIRED_TABLES.map((t) => t.table)],
+      );
+      const missing = rows.filter((r) => !r.present).map((r) => {
+        const t = REQUIRED_TABLES.find((x) => x.table === r.name)!;
+        return `${t.table} (migration ${t.migration})`;
+      });
+      return missing.length ? { ok: false, missing } : { ok: true };
+    } catch (err) {
+      return { ok: false, problem: describeDbError(err) };
+    }
   }
 
   private async insertMember(tx: Db, tripId: string, member: Member, tokenHash: string) {

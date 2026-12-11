@@ -40,6 +40,16 @@ export interface Store {
    * Returns the hit count so far in this window and seconds until it resets.
    */
   hit(key: string, windowSeconds: number): Promise<{ hits: number; resetIn: number }>;
+  /** For /health: can we reach storage, and is every table there? Never includes secrets. */
+  check(): Promise<StoreCheck>;
+}
+
+export interface StoreCheck {
+  ok: boolean;
+  /** Tables the API needs that aren't in the database (a migration hasn't been run). */
+  missing?: string[];
+  /** Why the database couldn't be reached, e.g. "wrong password" or "host not found". */
+  problem?: string;
 }
 
 export class MemoryStore implements Store {
@@ -124,6 +134,10 @@ export class MemoryStore implements Store {
       }
     }
     return { hits, resetIn: Math.ceil(windowStart + windowSeconds - nowSec) };
+  }
+
+  async check(): Promise<StoreCheck> {
+    return { ok: true };
   }
 
   private mustGet(tripId: string) {
