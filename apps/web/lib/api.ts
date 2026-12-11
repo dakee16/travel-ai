@@ -61,8 +61,15 @@ async function request<T>(path: string, init: { method?: string; token?: string;
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       cache: "no-store",
     });
-  } catch {
-    throw new ApiError(0, "Can't reach Tragent right now. Check your connection and try again.");
+  } catch (err) {
+    console.error(`Tragent: request to ${API_URL}${path} failed`, err);
+    const misconfigured = API_URL.includes("localhost") && !["localhost", "127.0.0.1"].includes(window.location.hostname);
+    throw new ApiError(
+      0,
+      misconfigured
+        ? "This site isn't connected to the Tragent API yet (NEXT_PUBLIC_API_URL wasn't set when it was built)."
+        : "Can't reach Tragent right now. Check your connection and try again.",
+    );
   }
   if (res.status === 204) return undefined as T;
   const data = (await res.json().catch(() => ({}))) as { message?: string };

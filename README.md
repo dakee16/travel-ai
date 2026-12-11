@@ -28,11 +28,11 @@ Two Vercel projects from this repo.
 - `DATABASE_URL`: Supabase **Transaction pooler** connection string. Without it, trips live in memory and vanish when Vercel restarts the function.
 - `ANTHROPIC_API_KEY`, `DUFFEL_ACCESS_TOKEN`: optional, for real plans. A `duffel_test_` token gives Duffel's test airline (not real fares); a live token needs Duffel's "Go live" verification.
 - `TRAGENT_MAX_PLAN_RUNS_PER_DAY`: optional, default 200. Caps planner runs across everyone per day, which caps Claude and Duffel spend.
-- `ALLOWED_ORIGINS`: the website's address, e.g. `https://tragent.vercel.app`, so only it can call the API from a browser.
+- `ALLOWED_ORIGINS`: the website's address, e.g. `https://travel-web-xxxx.vercel.app`, so only it can call the API from a browser. Comma-separate several; `*` matches one name part, so `https://travel-web-*.vercel.app` also allows Vercel preview links. A blocked site shows up in the API's Vercel logs as "CORS: blocked a browser request from …" with the exact address to add.
 
 `/health` shows which store, fare source and writer are active. When Duffel errors or finds nothing (its test mode has no hotels near real places), the planner uses sample data for that part, and the plans page says which prices are samples.
 
-**Website** (`apps/web`, preset Next.js). One environment variable: `NEXT_PUBLIC_API_URL` = the API's address, e.g. `https://travel-ai-xxxx.vercel.app`. It is built into the site, so redeploy after changing it.
+**Website** (`apps/web`, preset Next.js). One environment variable: `NEXT_PUBLIC_API_URL` = the API's address, e.g. `https://travel-api-xxxx.vercel.app`, for Production and Preview. It is built into the site, so redeploy after changing it; a Vercel build without it stops with a message saying so.
 
 Why the API is bundled: Vercel's own TypeScript check doesn't follow pnpm's symlinks in a monorepo and reports wrong type errors, so we hand it plain JavaScript and do the type check ourselves.
 
