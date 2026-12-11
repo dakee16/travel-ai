@@ -40,8 +40,21 @@ export interface Store {
    * Returns the hit count so far in this window and seconds until it resets.
    */
   hit(key: string, windowSeconds: number): Promise<{ hits: number; resetIn: number }>;
+  /** The plan the organizer locked in, if any. A new round of plans clears it. */
+  setChoice(tripId: string, planId: string | null): Promise<void>;
+  getChoice(tripId: string): Promise<Choice | null>;
+  /** "I booked it": one per person per kind. */
+  setBooked(tripId: string, memberId: string, kind: BookingKind, booked: boolean): Promise<void>;
+  listBooked(tripId: string): Promise<{ memberId: string; kind: BookingKind }[]>;
   /** For /health: can we reach storage, and is every table there? Never includes secrets. */
   check(): Promise<StoreCheck>;
+}
+
+export type BookingKind = "flight" | "stay";
+
+export interface Choice {
+  planId: string;
+  chosenAt: string;
 }
 
 export interface StoreCheck {
@@ -61,6 +74,8 @@ export class MemoryStore implements Store {
   private votes = new Map<string, Map<string, string>>();
   private expenses = new Map<string, StoredExpense[]>();
   private counters = new Map<string, number>();
+  private choices = new Map<string, Choice>();
+  private booked = new Map<string, Set<string>>();
 
   constructor(private readonly now: () => number = Date.now) {}
 
@@ -93,6 +108,31 @@ export class MemoryStore implements Store {
   async setPlans(tripId: string, result: PlanTripResult) {
     this.plans.set(tripId, structuredClone(result));
     this.votes.set(tripId, new Map());
+    this.choices.delete(tripId);
+  }
+
+  async setChoice(tripId: string, planId: string | null) {
+    if (planId) this.choices.set(tripId, { planId, chosenAt: new Date(this.now()).toISOString() });
+    else this.choices.delete(tripId);
+  }
+
+  async getChoice(tripId: string) {
+    return this.choices.get(tripId) ?? null;
+  }
+
+  async setBooked(tripId: string, memberId: string, kind: BookingKind, booked: boolean) {
+    const set = this.booked.get(tripId) ?? new Set<string>();
+    const key = `${memberId}:${kind}`;
+    if (booked) set.add(key);
+    else set.delete(key);
+    this.booked.set(tripId, set);
+  }
+
+  async listBooked(tripId: string) {
+    return [...(this.booked.get(tripId) ?? [])].map((key) => {
+      const [memberId, kind] = key.split(":") as [string, BookingKind];
+      return { memberId, kind };
+    });
   }
 
   async getPlans(tripId: string) {

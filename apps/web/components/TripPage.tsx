@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { api, ApiError, type Me, type PlansResult, type PublicTrip } from "@/lib/api";
+import { api, ApiError, type BookingView, type Me, type PlansResult, type PublicTrip } from "@/lib/api";
 import { ago, dollars } from "@/lib/format";
 import { clearSession, loadSession, saveSession, type Session } from "@/lib/session";
 import { priceNote } from "@/lib/sources";
 import { AnswersForm } from "./AnswersForm";
+import { BookingCard } from "./BookingCard";
 import { Members } from "./Members";
 import { PlanCard } from "./PlanCard";
 import { ShareCard } from "./ShareCard";
@@ -27,6 +28,7 @@ export function TripPage({ code }: { code: string }) {
   const [session, setSession] = useState<Session | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [plans, setPlans] = useState<PlansResult | null>(null);
+  const [booking, setBooking] = useState<BookingView | null>(null);
   const [editing, setEditing] = useState(false);
   const [planning, setPlanning] = useState(false);
   const [voting, setVoting] = useState(false);
@@ -52,7 +54,9 @@ export function TripPage({ code }: { code: string }) {
         }
       }
       try {
-        setPlans(await api.getPlans(code, s?.token));
+        const latest = await api.getPlans(code, s?.token);
+        setPlans(latest);
+        setBooking(latest?.choice ? await api.booking(code, s?.token) : null);
       } catch {
         // Keep showing the last plans; the next refresh tries again.
       }
@@ -96,6 +100,29 @@ export function TripPage({ code }: { code: string }) {
       setError(err instanceof ApiError ? err.message : "Couldn't get plans. Try again.");
     } finally {
       setPlanning(false);
+    }
+  }
+
+  async function choose(planId: string | null) {
+    if (!session || !plans) return;
+    setError(null);
+    try {
+      const view = await api.choose(code, session.token, planId);
+      setBooking(view.chosen ? view : null);
+      setPlans({ ...plans, choice: view.chosen ? { planId: view.chosen.planId, chosenAt: view.chosen.chosenAt } : null });
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't lock in that plan.");
+    }
+  }
+
+  async function markBooked(kind: "flight" | "stay", booked: boolean) {
+    if (!session) return;
+    setError(null);
+    try {
+      setBooking(await api.setBooked(code, session.token, kind, booked));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't save that.");
     }
   }
 
@@ -203,7 +230,7 @@ export function TripPage({ code }: { code: string }) {
               {answered === trip.members.length
                 ? "Everyone has answered."
                 : `${answered} of ${trip.members.length} have answered. Plans cover the people who've answered so far, so waiting for the rest gives better results.`}
-              {plans ? " Getting new plans starts a fresh vote." : ""}
+              {plans ? ` Getting new plans starts a fresh vote${plans.choice ? " and unlocks the plan you picked" : ""}.` : ""}
             </p>
             <button className="btn primary block" onClick={makePlans} disabled={planning || answered === 0}>
               {planning ? (
@@ -227,7 +254,7 @@ export function TripPage({ code }: { code: string }) {
   const plansSection = plans && (
           <section id="plans" className="stack" style={{ gap: 14, scrollMarginTop: 16 }}>
             <div className="stack" style={{ gap: 6, padding: "8px 2px 0" }}>
-              <h2 style={{ fontSize: 24 }}>Your {plans.plans.length} plans</h2>
+              <h2 style={{ fontSize: 24 }}>{plans.choice ? "All the plans" : `Your ${plans.plans.length} plans`}</h2>
               <p className="muted">
                 Every plan uses <b style={{ color: "var(--text)" }}>{plans.dates}</b>, the dates that work for the most people.
               </p>
@@ -246,12 +273,15 @@ export function TripPage({ code }: { code: string }) {
                 votes={tally[p.id] ?? 0}
                 leading={(tally[p.id] ?? 0) === topVotes && topVotes > 0}
                 mine={plans.votes.mine === p.id}
-                canVote={Boolean(me)}
+                canVote={Boolean(me) && !plans.choice}
                 busy={voting}
                 onVote={() => vote(p.id)}
+                chosen={plans.choice?.planId === p.id}
+                canChoose={isOrganizer && !plans.choice}
+                onChoose={() => choose(p.id)}
               />
             ))}
-            {!me && <p className="notice">Join the trip above to vote.</p>}
+            {!me && !plans.choice && <p className="notice">Join the trip above to vote.</p>}
             {plans.plans[0] && (
               <p className="faint small" style={{ textAlign: "center" }}>
                 Prices checked {ago(plans.plans[0].pricesCheckedAt)}. Tragent re-checks them before anyone books.
@@ -275,6 +305,16 @@ export function TripPage({ code }: { code: string }) {
 
         {plans ? (
           <>
+            {booking?.chosen && (
+              <BookingCard
+                booking={booking}
+                destination={trip.destination.airport}
+                joined={Boolean(me)}
+                isOrganizer={isOrganizer}
+                onBooked={markBooked}
+                onUnlock={() => choose(null)}
+              />
+            )}
             {plansSection}
             {errorNotice}
             {youSection}

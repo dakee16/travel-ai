@@ -24,11 +24,17 @@ export function migrationFiles(): { name: string; sql: string }[] {
     .map((name) => ({ name, sql: readFileSync(migrationsDir + name, "utf8") }));
 }
 
-/** An in-process Postgres with every migration applied, for tests. */
-export async function createTestDb(): Promise<PGlite> {
+/**
+ * An in-process Postgres with the migrations applied, for tests.
+ * `through: "0002"` stops after that migration, like a database set up before later ones existed.
+ */
+export async function createTestDb(options: { through?: string } = {}): Promise<PGlite> {
   const db = await PGlite.create({ extensions: { pgcrypto } });
   await db.exec(SUPABASE_STUBS);
-  for (const { sql } of migrationFiles()) await db.exec(sql);
+  for (const { name, sql } of migrationFiles()) {
+    if (options.through && name.slice(0, options.through.length) > options.through) break;
+    await db.exec(sql);
+  }
   await db.exec(`grant usage on schema public to authenticated;
     grant select, insert, update, delete on all tables in schema public to authenticated;`);
   return db;

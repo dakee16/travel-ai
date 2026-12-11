@@ -19,7 +19,8 @@ import {
 } from "@tragent/shared";
 import { newMemberToken, newTripCode, parseToken, secretMatches } from "./auth.js";
 import { DEFAULT_LIMITS, type Limits, type Rule, waitText } from "./limits.js";
-import type { Store } from "./store.js";
+import { flightSearchUrl, staySearchUrls } from "./booking.js";
+import type { BookingKind, Choice, Store } from "./store.js";
 
 class NotFound extends Error {}
 class Unprocessable extends Error {}
@@ -50,6 +51,9 @@ const createTripBody = z.object({
 
 const joinBody = z.object({ name: z.string().trim().min(1).max(60) });
 const voteBody = z.object({ planId: z.string() });
+const choiceBody = z.object({ planId: z.string().nullable() });
+const bookedBody = z.object({ booked: z.boolean() });
+const bookingKind = z.enum(["flight", "stay"]);
 
 const expenseBody = z.object({
   /** Who paid; defaults to the person adding it. */
@@ -75,11 +79,70 @@ export function publicTrip(trip: Trip) {
   };
 }
 
-/** Plans plus the vote count for each. */
-function withVotes(result: PlanTripResult, votes: Record<string, string>, me?: string) {
+/** Plans plus the vote count for each and the plan the organizer locked in. */
+function withVotes(result: PlanTripResult, votes: Record<string, string>, me?: string, choice: Choice | null = null) {
   const tally: Record<string, number> = {};
   for (const planId of Object.values(votes)) tally[planId] = (tally[planId] ?? 0) + 1;
-  return { ...result, votes: { tally, total: Object.keys(votes).length, mine: me ? (votes[me] ?? null) : null } };
+  const chosen = choice && result.plans.some((p) => p.id === choice.planId) ? choice : null;
+  return { ...result, votes: { tally, total: Object.keys(votes).length, mine: me ? (votes[me] ?? null) : null }, choice: chosen };
+}
+
+/**
+ * Who books what once a plan is locked in: each person their own flight,
+ * the organizer the stay for everyone. Links come pre-filled.
+ */
+function bookingView(
+  trip: Trip,
+  result: PlanTripResult | undefined,
+  choice: Choice | null,
+  booked: { memberId: string; kind: BookingKind }[],
+  me?: Member,
+) {
+  const plan = choice && result?.plans.find((p) => p.id === choice.planId);
+  if (!plan || !result) return { chosen: null };
+  const has = (memberId: string, kind: BookingKind) => booked.some((b) => b.memberId === memberId && b.kind === kind);
+  const organizer = trip.members.find((m) => m.role === "organizer");
+  const { start: checkIn, end: checkOut } = result.dateOption;
+  const guests = plan.facts.groupSize;
+  const stay = {
+    guests,
+    rooms: Math.max(1, Math.ceil(guests / 2)),
+    links: {
+      ...(plan.links.stay ? { direct: plan.links.stay } : {}),
+      ...staySearchUrls({ place: trip.destination.name, checkIn, checkOut, guests, rooms: Math.max(1, Math.ceil(guests / 2)) }),
+    },
+  };
+  const flightFor = (origin: string | undefined) => {
+    const fact = origin ? plan.facts.flights.find((f) => f.origin === origin) : undefined;
+    if (!fact) return null;
+    return {
+      ...fact,
+      url:
+        plan.links.flights[fact.origin] ??
+        flightSearchUrl({ origin: fact.origin, destination: trip.destination.airport, depart: checkIn, return: checkOut }),
+    };
+  };
+  return {
+    chosen: { planId: plan.id, letter: plan.facts.letter, stayName: plan.facts.stayName, dates: result.dates, chosenAt: choice.chosenAt },
+    stayBooker: organizer ? { memberId: organizer.id, name: organizer.name } : null,
+    stay,
+    group: trip.members.map((m) => ({
+      memberId: m.id,
+      name: m.name,
+      role: m.role,
+      going: !result.cannotMake.includes(m.name) && Boolean(m.constraints),
+      flightBooked: has(m.id, "flight"),
+      ...(m.id === organizer?.id ? { stayBooked: has(m.id, "stay") } : {}),
+    })),
+    mine: me
+      ? {
+          flight: flightFor(me.constraints?.origin),
+          flightBooked: has(me.id, "flight"),
+          isStayBooker: me.id === organizer?.id,
+          stayBooked: has(me.id, "stay"),
+        }
+      : null,
+  };
 }
 
 export interface AppDeps {
@@ -222,7 +285,42 @@ export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS }: 
     const result = await store.getPlans(trip.id);
     if (!result) return c.json(null);
     const me = await optionalMember(c, trip);
-    return c.json(withVotes(result, await store.getVotes(trip.id), me?.id));
+    return c.json(withVotes(result, await store.getVotes(trip.id), me?.id, await store.getChoice(trip.id)));
+  });
+
+  // The organizer locks in the plan the group is going with (null unlocks it).
+  app.post("/trips/:ref/choice", async (c) => {
+    const trip = await loadTrip(c.req.param("ref"));
+    const me = await requireMember(c, trip);
+    if (me.role !== "organizer") throw new Forbidden("Only the organizer can lock in a plan.");
+    const { planId } = choiceBody.parse(await c.req.json());
+    await enforce(`choice:${trip.id}:h`, limits.choicePerTripHour, "Lots of plan changes this hour.");
+    const result = await store.getPlans(trip.id);
+    if (planId && !result?.plans.some((p) => p.id === planId)) throw new NotFound("That plan isn't in the latest round.");
+    await store.setChoice(trip.id, planId);
+    return c.json(bookingView(trip, result, await store.getChoice(trip.id), await store.listBooked(trip.id), me));
+  });
+
+  // Who books what, with links filled in. Your own part when you send your token.
+  app.get("/trips/:ref/booking", async (c) => {
+    const trip = await loadTrip(c.req.param("ref"));
+    const me = await optionalMember(c, trip);
+    const [result, choice, booked] = await Promise.all([store.getPlans(trip.id), store.getChoice(trip.id), store.listBooked(trip.id)]);
+    return c.json(bookingView(trip, result, choice, booked, me));
+  });
+
+  // "I booked my flight" / "I booked the stay" (and undo).
+  app.put("/trips/:ref/me/booked/:kind", async (c) => {
+    const trip = await loadTrip(c.req.param("ref"));
+    const me = await requireMember(c, trip);
+    const kind = bookingKind.parse(c.req.param("kind"));
+    const { booked } = bookedBody.parse(await c.req.json());
+    await enforce(`booked:${me.id}:h`, limits.bookingsPerMemberHour, "Lots of booking changes this hour.");
+    const [result, choice] = await Promise.all([store.getPlans(trip.id), store.getChoice(trip.id)]);
+    if (!choice || !result?.plans.some((p) => p.id === choice.planId)) throw new Unprocessable("The organizer hasn't locked in a plan yet.");
+    if (kind === "stay" && me.role !== "organizer") throw new Forbidden("The organizer books the stay for everyone.");
+    await store.setBooked(trip.id, me.id, kind, booked);
+    return c.json(bookingView(trip, result, choice, await store.listBooked(trip.id), me));
   });
 
   app.put("/trips/:ref/me/vote", async (c) => {

@@ -38,7 +38,30 @@ export interface PlansResult {
   /** Where the prices came from; missing on rounds made before it existed. */
   sources?: Sources;
   votes: Votes;
+  /** The plan the organizer locked in. */
+  choice?: { planId: string; chosenAt: string } | null;
 }
+
+export interface FlightToBook {
+  origin: string;
+  travelers: number;
+  depart: string;
+  arrive: string;
+  nonstop: boolean;
+  price: string;
+  carrier: string;
+  url: string;
+}
+
+export type BookingView =
+  | { chosen: null }
+  | {
+      chosen: { planId: string; letter: string; stayName: string; dates: string; chosenAt: string };
+      stayBooker: { memberId: string; name: string } | null;
+      stay: { guests: number; rooms: number; links: { direct?: string; booking: string; airbnb: string } };
+      group: { memberId: string; name: string; role: "organizer" | "member"; going: boolean; flightBooked: boolean; stayBooked?: boolean }[];
+      mine: { flight: FlightToBook | null; flightBooked: boolean; isStayBooker: boolean; stayBooked: boolean } | null;
+    };
 
 export class ApiError extends Error {
   constructor(
@@ -96,6 +119,11 @@ export const api = {
   getPlans: (code: string, token?: string) => request<PlansResult | null>(`/trips/${encodeURIComponent(code)}/plans`, { token }),
   makePlans: (code: string, token: string) =>
     request<PlansResult>(`/trips/${encodeURIComponent(code)}/plans`, { method: "POST", token }),
+  choose: (code: string, token: string, planId: string | null) =>
+    request<BookingView>(`/trips/${encodeURIComponent(code)}/choice`, { method: "POST", token, body: { planId } }),
+  booking: (code: string, token?: string) => request<BookingView>(`/trips/${encodeURIComponent(code)}/booking`, { token }),
+  setBooked: (code: string, token: string, kind: "flight" | "stay", booked: boolean) =>
+    request<BookingView>(`/trips/${encodeURIComponent(code)}/me/booked/${kind}`, { method: "PUT", token, body: { booked } }),
   vote: (code: string, token: string, planId: string) =>
     request<Votes>(`/trips/${encodeURIComponent(code)}/me/vote`, { method: "PUT", token, body: { planId } }),
 };

@@ -55,7 +55,7 @@ export function buildFacts(picks: PickedPlan[]): PlanFacts[] {
         depart: formatClock(f.outbound.departAt),
         arrive: formatClock(f.outbound.arriveAt),
         nonstop: f.outbound.stops === 0 && f.inbound.stops === 0,
-        price: formatMoney(f.pricePerPerson),
+        price: formatMoney(roundToWhole(f.pricePerPerson)),
         carrier: f.outbound.carrier,
       }));
 

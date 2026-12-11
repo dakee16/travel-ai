@@ -1,6 +1,6 @@
 import type { PlanTripResult } from "@tragent/agent";
 import type { Constraints, DateOption, Member, PublicPlan, Trip } from "@tragent/shared";
-import type { Store, StoreCheck, StoredExpense } from "./store.js";
+import type { BookingKind, Choice, Store, StoreCheck, StoredExpense } from "./store.js";
 
 /** The slice of a Postgres client we use: node-postgres and PGlite both fit. */
 export interface Db {
@@ -9,13 +9,30 @@ export interface Db {
   transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T>;
 }
 
-/** Same as supabase/migrations/0003_rate_limits.sql, run if that migration hasn't been. */
-const RATE_LIMITS_DDL = [
-  `create table if not exists public.rate_limits (
-     key text not null, window_start timestamptz not null, hits int not null default 1,
-     primary key (key, window_start))`,
-  `alter table public.rate_limits enable row level security`,
-  `create index if not exists rate_limits_window_start_idx on public.rate_limits (window_start)`,
+/**
+ * Migrations from 0003 on are idempotent, and the API applies them itself on
+ * its first database call, so a deploy never waits on someone running SQL.
+ * Keep these in step with supabase/migrations/0003+ (a test checks they match).
+ */
+export const AUTO_MIGRATIONS: { name: string; statements: string[] }[] = [
+  {
+    name: "0003_rate_limits",
+    statements: [
+      `create table if not exists public.rate_limits (
+         key text not null, window_start timestamptz not null, hits int not null default 1,
+         primary key (key, window_start))`,
+      `alter table public.rate_limits enable row level security`,
+      `create index if not exists rate_limits_window_start_idx on public.rate_limits (window_start)`,
+    ],
+  },
+  {
+    name: "0004_choice_and_bookings",
+    statements: [
+      `alter table public.trips add column if not exists chosen_plan_id uuid references public.plans (id) on delete set null`,
+      `alter table public.trips add column if not exists chosen_at timestamptz`,
+      `create unique index if not exists bookings_one_per_member_kind on public.bookings (trip_id, trip_member_id, kind)`,
+    ],
+  },
 ];
 
 /** Tables the API uses, and the migration that creates each. rate_limits is created on demand. */
@@ -95,7 +112,20 @@ const iso = (d: Date | string) => (d instanceof Date ? d : new Date(d)).toISOStr
 /** Stores trips in the Supabase schema (supabase/migrations), connected as the service role. */
 export class PostgresStore implements Store {
   readonly kind = "postgres" as const;
+  private ready: Promise<void> | undefined;
+
   constructor(private readonly db: Db) {}
+
+  /** Applies AUTO_MIGRATIONS once per process; retried on the next call if it fails. */
+  private ensureSchema(): Promise<void> {
+    this.ready ??= (async () => {
+      for (const m of AUTO_MIGRATIONS) for (const statement of m.statements) await this.db.query(statement);
+    })().catch((err) => {
+      this.ready = undefined;
+      throw err;
+    });
+    return this.ready;
+  }
 
   async createTrip(trip: Trip, organizerTokenHash: string) {
     const organizer = trip.members.find((m) => m.role === "organizer");
@@ -175,6 +205,7 @@ export class PostgresStore implements Store {
   }
 
   async setPlans(tripId: string, result: PlanTripResult) {
+    await this.ensureSchema();
     await this.db.transaction(async (tx) => {
       const { rows } = await tx.query<{ round: number }>(
         `select coalesce(max(round), 0) + 1 as round from plan_rounds where trip_id = $1`,
@@ -182,6 +213,7 @@ export class PostgresStore implements Store {
       );
       const round = Number(rows[0]!.round);
       await tx.query(`delete from votes where trip_id = $1`, [tripId]);
+      await tx.query(`update trips set chosen_plan_id = null, chosen_at = null where id = $1`, [tripId]);
       await tx.query(
         `insert into plan_rounds (trip_id, round, date_option_id, summary) values ($1, $2, $3, $4)`,
         [
@@ -294,14 +326,8 @@ export class PostgresStore implements Store {
   }
 
   async hit(key: string, windowSeconds: number): Promise<{ hits: number; resetIn: number }> {
-    try {
-      return await this.countHit(key, windowSeconds);
-    } catch (err) {
-      // Table not there yet (migration 0003 not run): create it, then count.
-      if ((err as { code?: string }).code !== "42P01") throw err;
-      for (const statement of RATE_LIMITS_DDL) await this.db.query(statement);
-      return this.countHit(key, windowSeconds);
-    }
+    await this.ensureSchema();
+    return this.countHit(key, windowSeconds);
   }
 
   private async countHit(key: string, windowSeconds: number) {
@@ -319,7 +345,52 @@ export class PostgresStore implements Store {
     return { hits: Number(rows[0]!.hits), resetIn: Number(rows[0]!.reset_in) };
   }
 
+  async setChoice(tripId: string, planId: string | null) {
+    await this.ensureSchema();
+    await this.db.query(
+      `update trips set chosen_plan_id = $2::uuid, chosen_at = case when $2::uuid is null then null else now() end where id = $1`,
+      [tripId, planId],
+    );
+  }
+
+  async getChoice(tripId: string): Promise<Choice | null> {
+    await this.ensureSchema();
+    const { rows } = await this.db.query<{ chosen_plan_id: string | null; chosen_at: Date | string | null }>(
+      `select chosen_plan_id, chosen_at from trips where id = $1`,
+      [tripId],
+    );
+    const row = rows[0];
+    return row?.chosen_plan_id && row.chosen_at ? { planId: row.chosen_plan_id, chosenAt: iso(row.chosen_at) } : null;
+  }
+
+  async setBooked(tripId: string, memberId: string, kind: BookingKind, booked: boolean) {
+    await this.ensureSchema();
+    if (booked) {
+      await this.db.query(
+        `insert into bookings (trip_id, trip_member_id, kind, status) values ($1, $2, $3, 'confirmed')
+         on conflict (trip_id, trip_member_id, kind) do update set status = 'confirmed'`,
+        [tripId, memberId, kind],
+      );
+    } else {
+      await this.db.query(`delete from bookings where trip_id = $1 and trip_member_id = $2 and kind = $3`, [tripId, memberId, kind]);
+    }
+  }
+
+  async listBooked(tripId: string) {
+    await this.ensureSchema();
+    const { rows } = await this.db.query<{ trip_member_id: string; kind: BookingKind }>(
+      `select trip_member_id, kind from bookings where trip_id = $1 and status = 'confirmed' and kind in ('flight', 'stay')`,
+      [tripId],
+    );
+    return rows.map((r) => ({ memberId: r.trip_member_id, kind: r.kind }));
+  }
+
   async check(): Promise<StoreCheck> {
+    try {
+      await this.ensureSchema();
+    } catch (err) {
+      return { ok: false, problem: `couldn't apply automatic migrations (${describeDbError(err)})` };
+    }
     try {
       const { rows } = await this.db.query<{ name: string; present: boolean }>(
         `select t.name, to_regclass('public.' || t.name) is not null as present

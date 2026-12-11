@@ -8,20 +8,28 @@ interface Props {
   canVote: boolean;
   busy: boolean;
   onVote: () => void;
+  /** This is the plan the organizer locked in. */
+  chosen: boolean;
+  /** The organizer can lock this plan in. */
+  canChoose: boolean;
+  onChoose: () => void;
 }
 
-export function PlanCard({ plan, votes, leading, mine, canVote, busy, onVote }: Props) {
+export function PlanCard({ plan, votes, leading, mine, canVote, busy, onVote, chosen, canChoose, onChoose }: Props) {
   const f = plan.facts;
   const flightLinks = Object.entries(plan.links.flights).filter((e): e is [string, string] => Boolean(e[1]));
   const voteText = votes === 0 ? "No votes yet" : `${votes} vote${votes === 1 ? "" : "s"}${leading ? " · leading" : ""}`;
 
   return (
-    <article className={`glass plan stack${mine ? " mine" : ""}`} style={{ gap: 12 }} aria-label={`Plan ${f.letter}`}>
+    <article className={`glass plan stack${mine || chosen ? " mine" : ""}`} style={{ gap: 12 }} aria-label={`Plan ${f.letter}`}>
       <div className="row spread">
         <span className="badge">
           Plan {f.letter} · {f.roleText}
         </span>
-        <span className={`badge${leading && votes > 0 ? " lead" : ""}`}>{voteText}</span>
+        {chosen && (
+          <span className="badge lead">✓ Going with this</span>
+        )}
+        {!chosen && <span className={`badge${leading && votes > 0 ? " lead" : ""}`}>{voteText}</span>}
       </div>
 
       <div className="stack" style={{ gap: 2 }}>
@@ -84,6 +92,11 @@ export function PlanCard({ plan, votes, leading, mine, canVote, busy, onVote }: 
             Vote for Plan {f.letter}
           </button>
         ))}
+      {canChoose && (
+        <button className="btn secondary block" onClick={onChoose}>
+          Go with Plan {f.letter}
+        </button>
+      )}
     </article>
   );
 }

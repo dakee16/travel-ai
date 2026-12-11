@@ -2,7 +2,7 @@
 
 An AI travel agent for group trips. Everyone answers privately (dates, budget, home airport, must-haves), Tragent returns 3 plans with the reasoning and trade-offs, people vote, then book through links. Later it tracks the trip and settles who owes whom.
 
-What works today: the **trip link website** (start a trip, share the link, friends join and answer privately, the organizer gets 3 plans, everyone votes), the **API** behind it, and the **planner**. It runs on sample fares until a Duffel key is added, and writes plan explanations with Claude when an Anthropic key is added.
+What works today: the **trip link website** (start a trip, share the link, friends join and answer privately, the organizer gets 3 plans, everyone votes, the organizer locks one in, and everyone books their part from filled-in links), the **API** behind it, and the **planner**. It runs on sample fares until a Duffel key is added, and writes plan explanations with Claude when an Anthropic key is added.
 
 ## Try it locally
 
@@ -43,7 +43,9 @@ Why the API is bundled: Vercel's own TypeScript check doesn't follow pnpm's syml
    ```bash
    DATABASE_URL="postgresql://...:5432/postgres" pnpm db:migrate
    ```
-3. Copy the **Transaction pooler** string (port 6543) into the API's `DATABASE_URL` on Vercel and redeploy. `/health` should say `"store":"postgres"`.
+3. Copy the **Transaction pooler** string (port 6543) into the API's `DATABASE_URL` on Vercel and redeploy. `/health` should say `"ok":true` and `"store":"postgres"`.
+
+Migrations from `0003` on are idempotent, and the API applies them itself on its first database call (`AUTO_MIGRATIONS` in `apps/api/src/pgStore.ts`), so new deploys don't wait on anyone running SQL. Only `0001` and `0002` need running by hand, once.
 
 ## What's here
 
@@ -96,6 +98,9 @@ Change them in `apps/api/src/limits.ts`. Reading a trip or its plans isn't limit
 | POST | `/trips/:ref/plans` | organizer | Run the planner; starts a fresh vote |
 | GET | `/trips/:ref/plans` | optional | Latest plans and vote counts (`null` before the first run) |
 | PUT | `/trips/:ref/me/vote` | yours | Vote for a plan; changing it replaces your vote |
+| POST | `/trips/:ref/choice` | organizer | Lock in the plan the group is going with (`null` unlocks) |
+| GET | `/trips/:ref/booking` | optional | Who books what, with filled-in links; with your token, your own flight |
+| PUT | `/trips/:ref/me/booked/flight` or `/stay` | yours | "I booked it" (or undo); the organizer books the stay |
 | POST | `/trips/:ref/expenses` | yours | Add an expense, split evenly (same currency for now) |
 | GET | `/trips/:ref/balances` | | Balances and the fewest payments to settle up |
 

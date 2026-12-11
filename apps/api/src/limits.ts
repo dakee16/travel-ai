@@ -23,6 +23,9 @@ export const DEFAULT_LIMITS = {
   answersPerMemberHour: { limit: 30, window: HOUR },
   votesPerMemberHour: { limit: 60, window: HOUR },
   expensesPerMemberHour: { limit: 60, window: HOUR },
+  /** Locking in a plan (organizer) and ticking off bookings (everyone). */
+  choicePerTripHour: { limit: 30, window: HOUR },
+  bookingsPerMemberHour: { limit: 60, window: HOUR },
   /** The planner costs money on every run (Claude + flight searches). */
   plansPerTripHour: { limit: 5, window: HOUR },
   plansPerTripDay: { limit: 15, window: DAY },
