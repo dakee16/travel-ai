@@ -7,7 +7,9 @@
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",
     "dev:api": "pnpm --filter @tragent/api dev",
-    "demo": "pnpm --filter @tragent/agent demo"
+    "demo": "pnpm --filter @tragent/agent demo",
+    "db:migrate": "pnpm --filter @tragent/db migrate",
+    "dev:web": "pnpm --filter @tragent/web dev"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

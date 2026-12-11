@@ -5,13 +5,12 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { createApp } from "./routes.js";
-import { servicesFromEnv } from "./services.js";
-import { MemoryStore } from "./store.js";
+import { servicesFromEnv, storeFromEnv } from "./services.js";
 
 const allowed = process.env.ALLOWED_ORIGINS?.split(",").map((o) => o.trim()).filter(Boolean);
 
 const app = new Hono();
-app.use("*", cors({ origin: allowed?.length ? allowed : "*" }));
-app.route("/", createApp({ store: new MemoryStore(), ...servicesFromEnv() }));
+app.use("*", cors({ origin: allowed?.length ? allowed : "*", allowHeaders: ["Content-Type", "Authorization"] }));
+app.route("/", createApp({ store: storeFromEnv(), ...servicesFromEnv() }));
 
 export default app;

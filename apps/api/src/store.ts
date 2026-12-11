@@ -1,5 +1,5 @@
 import type { PlanTripResult } from "@tragent/agent";
-import type { Money, Share, Trip } from "@tragent/shared";
+import type { Constraints, Member, Money, Share, Trip } from "@tragent/shared";
 
 export interface StoredExpense {
   id: string;
@@ -12,43 +12,67 @@ export interface StoredExpense {
 }
 
 /**
- * Storage the API needs. MemoryStore is for development and tests;
- * a Supabase-backed store using supabase/migrations comes next.
+ * Storage the API needs. MemoryStore for development and tests;
+ * PostgresStore (pgStore.ts) when DATABASE_URL points at Supabase.
  */
 export interface Store {
-  createTrip(trip: Trip): Promise<void>;
-  getTrip(id: string): Promise<Trip | undefined>;
-  saveTrip(trip: Trip): Promise<void>;
+  /** Shown on /health so you can tell whether the database is in use. */
+  readonly kind: "memory" | "postgres";
+  /** Saves a new trip with its organizer as the only member. */
+  createTrip(trip: Trip, organizerTokenHash: string): Promise<void>;
+  /** Finds a trip by its id or by the short code in its link. */
+  getTrip(idOrCode: string): Promise<Trip | undefined>;
+  addMember(tripId: string, member: Member, tokenHash: string): Promise<void>;
+  getTokenHash(tripId: string, memberId: string): Promise<string | undefined>;
+  setConstraints(tripId: string, memberId: string, constraints: Constraints): Promise<void>;
+  /** Saves a new round of plans; votes on the previous round are cleared. */
   setPlans(tripId: string, result: PlanTripResult): Promise<void>;
   getPlans(tripId: string): Promise<PlanTripResult | undefined>;
-  /** One vote per member; returns the tally by plan id. */
-  setVote(tripId: string, memberId: string, planId: string): Promise<Record<string, number>>;
+  setVote(tripId: string, memberId: string, planId: string): Promise<void>;
+  /** memberId → planId for the latest round. */
+  getVotes(tripId: string): Promise<Record<string, string>>;
   addExpense(expense: StoredExpense): Promise<void>;
   listExpenses(tripId: string): Promise<StoredExpense[]>;
 }
 
 export class MemoryStore implements Store {
+  readonly kind = "memory" as const;
   private trips = new Map<string, Trip>();
+  private codes = new Map<string, string>();
+  private tokens = new Map<string, string>();
   private plans = new Map<string, PlanTripResult>();
   private votes = new Map<string, Map<string, string>>();
   private expenses = new Map<string, StoredExpense[]>();
 
-  async createTrip(trip: Trip) {
+  async createTrip(trip: Trip, organizerTokenHash: string) {
     this.trips.set(trip.id, structuredClone(trip));
+    if (trip.code) this.codes.set(trip.code, trip.id);
+    const organizer = trip.members.find((m) => m.role === "organizer");
+    if (organizer) this.tokens.set(`${trip.id}:${organizer.id}`, organizerTokenHash);
   }
 
-  async getTrip(id: string) {
-    const trip = this.trips.get(id);
+  async getTrip(idOrCode: string) {
+    const trip = this.trips.get(idOrCode) ?? this.trips.get(this.codes.get(idOrCode) ?? "");
     return trip ? structuredClone(trip) : undefined;
   }
 
-  async saveTrip(trip: Trip) {
-    this.trips.set(trip.id, structuredClone(trip));
+  async addMember(tripId: string, member: Member, tokenHash: string) {
+    this.mustGet(tripId).members.push(structuredClone(member));
+    this.tokens.set(`${tripId}:${member.id}`, tokenHash);
+  }
+
+  async getTokenHash(tripId: string, memberId: string) {
+    return this.tokens.get(`${tripId}:${memberId}`);
+  }
+
+  async setConstraints(tripId: string, memberId: string, constraints: Constraints) {
+    const member = this.mustGet(tripId).members.find((m) => m.id === memberId);
+    if (member) member.constraints = structuredClone(constraints);
   }
 
   async setPlans(tripId: string, result: PlanTripResult) {
     this.plans.set(tripId, structuredClone(result));
-    this.votes.set(tripId, new Map()); // a new round of plans starts a new vote
+    this.votes.set(tripId, new Map());
   }
 
   async getPlans(tripId: string) {
@@ -60,9 +84,10 @@ export class MemoryStore implements Store {
     const votes = this.votes.get(tripId) ?? new Map<string, string>();
     votes.set(memberId, planId);
     this.votes.set(tripId, votes);
-    const tally: Record<string, number> = {};
-    for (const p of votes.values()) tally[p] = (tally[p] ?? 0) + 1;
-    return tally;
+  }
+
+  async getVotes(tripId: string) {
+    return Object.fromEntries(this.votes.get(tripId) ?? []);
   }
 
   async addExpense(expense: StoredExpense) {
@@ -73,5 +98,11 @@ export class MemoryStore implements Store {
 
   async listExpenses(tripId: string) {
     return structuredClone(this.expenses.get(tripId) ?? []);
+  }
+
+  private mustGet(tripId: string) {
+    const trip = this.trips.get(tripId);
+    if (!trip) throw new Error(`No trip ${tripId}`);
+    return trip;
   }
 }

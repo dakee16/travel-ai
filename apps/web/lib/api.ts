@@ -1,0 +1,91 @@
+import type { Constraints, PublicPlan } from "@tragent/shared";
+
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8787").replace(/\/+$/, "");
+
+export interface PublicTrip {
+  id: string;
+  code: string;
+  title: string;
+  kind: "friends" | "offsite";
+  currency: string;
+  destination: { name: string; airport: string };
+  dateOptions: { id: string; start: string; end: string; label: string }[];
+  members: { id: string; name: string; role: "organizer" | "member"; hasAnswered: boolean }[];
+}
+
+export interface Me {
+  id: string;
+  name: string;
+  role: "organizer" | "member";
+  constraints: Constraints | null;
+  vote: string | null;
+}
+
+export interface Votes {
+  tally: Record<string, number>;
+  total: number;
+  mine: string | null;
+}
+
+export interface PlansResult {
+  dateOption: { id: string; start: string; end: string };
+  dates: string;
+  cannotMake: string[];
+  plans: PublicPlan[];
+  warnings: string[];
+  provider: string;
+  votes: Votes;
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, init: { method?: string; token?: string; body?: unknown } = {}): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method: init.method ?? "GET",
+      headers: {
+        ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
+      },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      cache: "no-store",
+    });
+  } catch {
+    throw new ApiError(0, "Can't reach Tragent right now. Check your connection and try again.");
+  }
+  if (res.status === 204) return undefined as T;
+  const data = (await res.json().catch(() => ({}))) as { message?: string };
+  if (!res.ok) throw new ApiError(res.status, data.message ?? "Something went wrong. Try again.");
+  return data as T;
+}
+
+export interface NewTrip {
+  title: string;
+  organizerName: string;
+  destination: { name: string; airport: string; latitude: number; longitude: number };
+  dateOptions: { start: string; end: string }[];
+}
+
+export const api = {
+  createTrip: (body: NewTrip) =>
+    request<{ trip: PublicTrip; memberId: string; token: string }>("/trips", { method: "POST", body }),
+  getTrip: (code: string) => request<PublicTrip>(`/trips/${encodeURIComponent(code)}`),
+  join: (code: string, name: string) =>
+    request<{ memberId: string; token: string }>(`/trips/${encodeURIComponent(code)}/members`, { method: "POST", body: { name } }),
+  me: (code: string, token: string) => request<Me>(`/trips/${encodeURIComponent(code)}/me`, { token }),
+  saveAnswers: (code: string, token: string, constraints: Constraints) =>
+    request<void>(`/trips/${encodeURIComponent(code)}/me/constraints`, { method: "PUT", token, body: constraints }),
+  getPlans: (code: string, token?: string) => request<PlansResult | null>(`/trips/${encodeURIComponent(code)}/plans`, { token }),
+  makePlans: (code: string, token: string) =>
+    request<PlansResult>(`/trips/${encodeURIComponent(code)}/plans`, { method: "POST", token }),
+  vote: (code: string, token: string, planId: string) =>
+    request<Votes>(`/trips/${encodeURIComponent(code)}/me/vote`, { method: "PUT", token, body: { planId } }),
+};

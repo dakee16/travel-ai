@@ -13,9 +13,9 @@ const SLOTS = [
 ] as const;
 
 const STAYS = [
-  { key: "condo", name: "Condo in Puerto Morelos", area: "Puerto Morelos", bedrooms: 3, beds: 6, sleeps: 6, amenities: ["pool", "quiet", "kitchen"], meals: false, rating: 8.4, nightly: 330 },
-  { key: "villa", name: "Beachfront villa", area: "Hotel Zone", bedrooms: 6, beds: 6, sleeps: 8, amenities: ["beach", "pool", "nightlife", "kitchen"], meals: false, rating: 9.1, nightly: 465 },
-  { key: "resort", name: "All-inclusive resort, 3 rooms", area: "Hotel Zone", bedrooms: 3, beds: 6, sleeps: 6, amenities: ["beach", "pool", "nightlife", "meals"], meals: true, rating: 9.3, nightly: 1140 },
+  { key: "condo", name: "Condo with a pool", area: "Quieter side of town", bedrooms: 3, beds: 6, sleeps: 6, amenities: ["pool", "quiet", "kitchen"], meals: false, rating: 8.4, nightly: 330 },
+  { key: "villa", name: "Beachfront villa", area: "On the beach", bedrooms: 6, beds: 6, sleeps: 8, amenities: ["beach", "pool", "nightlife", "kitchen"], meals: false, rating: 9.1, nightly: 465 },
+  { key: "resort", name: "All-inclusive resort, 3 rooms", area: "Resort strip", bedrooms: 3, beds: 6, sleeps: 6, amenities: ["beach", "pool", "nightlife", "meals"], meals: true, rating: 9.3, nightly: 1140 },
   { key: "downtown", name: "Downtown hotel, 2 rooms", area: "Downtown", bedrooms: 2, beds: 4, sleeps: 4, amenities: ["nightlife"], meals: false, rating: 7.2, nightly: 150 },
 ] as const;
 

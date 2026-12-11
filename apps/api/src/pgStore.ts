@@ -1,0 +1,265 @@
+import type { PlanTripResult } from "@tragent/agent";
+import type { Constraints, DateOption, Member, PublicPlan, Trip } from "@tragent/shared";
+import type { Store, StoredExpense } from "./store.js";
+
+/** The slice of a Postgres client we use: node-postgres and PGlite both fit. */
+export interface Db {
+  query<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<{ rows: T[] }>;
+  /** Runs fn inside one transaction. */
+  transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T>;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+interface TripRow {
+  id: string;
+  join_code: string;
+  title: string;
+  kind: Trip["kind"];
+  currency: string;
+  destination: Trip["destination"];
+  date_options: DateOption[];
+}
+
+interface MemberRow {
+  id: string;
+  display_name: string;
+  role: Member["role"];
+  date_option_ids: string[] | null;
+  budget_minor: string | number | null;
+  budget_currency: string | null;
+  origin: string | null;
+  must_haves: string[] | null;
+}
+
+interface PlanRow {
+  id: string;
+  letter: string;
+  facts: PublicPlan["facts"];
+  why: string;
+  tradeoff: string;
+  written_by: PublicPlan["writtenBy"];
+  per_person_minor: string | number;
+  currency: string;
+  prices_checked_at: Date | string;
+  links: PublicPlan["links"];
+}
+
+const iso = (d: Date | string) => (d instanceof Date ? d : new Date(d)).toISOString();
+
+/** Stores trips in the Supabase schema (supabase/migrations), connected as the service role. */
+export class PostgresStore implements Store {
+  readonly kind = "postgres" as const;
+  constructor(private readonly db: Db) {}
+
+  async createTrip(trip: Trip, organizerTokenHash: string) {
+    const organizer = trip.members.find((m) => m.role === "organizer");
+    if (!organizer) throw new Error("A trip needs an organizer");
+    await this.db.transaction(async (tx) => {
+      await tx.query(
+        `insert into trips (id, join_code, title, kind, currency, destination, date_options)
+         values ($1, $2, $3, $4, $5, $6, $7)`,
+        [trip.id, trip.code, trip.title, trip.kind, trip.currency, JSON.stringify(trip.destination), JSON.stringify(trip.dateOptions)],
+      );
+      await this.insertMember(tx, trip.id, organizer, organizerTokenHash);
+    });
+  }
+
+  async getTrip(idOrCode: string) {
+    const column = UUID.test(idOrCode) ? "id" : "join_code";
+    const { rows } = await this.db.query<TripRow>(
+      `select id, join_code, title, kind, currency, destination, date_options from trips where ${column} = $1`,
+      [idOrCode],
+    );
+    const row = rows[0];
+    if (!row) return undefined;
+    const members = await this.db.query<MemberRow>(
+      `select m.id, m.display_name, m.role, c.date_option_ids, c.budget_minor, c.budget_currency, c.origin, c.must_haves
+       from trip_members m left join member_constraints c on c.trip_member_id = m.id
+       where m.trip_id = $1 order by m.joined_at, m.id`,
+      [row.id],
+    );
+    return {
+      id: row.id,
+      code: row.join_code,
+      title: row.title,
+      kind: row.kind,
+      currency: row.currency.trim(),
+      destination: row.destination,
+      dateOptions: row.date_options,
+      members: members.rows.map((m): Member => ({
+        id: m.id,
+        name: m.display_name,
+        role: m.role,
+        constraints:
+          m.date_option_ids && m.origin && m.budget_currency
+            ? {
+                dateOptionIds: m.date_option_ids,
+                budget: { amount: Number(m.budget_minor), currency: m.budget_currency.trim() },
+                origin: m.origin.trim(),
+                mustHaves: (m.must_haves ?? []) as Constraints["mustHaves"],
+              }
+            : undefined,
+      })),
+    };
+  }
+
+  async addMember(tripId: string, member: Member, tokenHash: string) {
+    await this.db.transaction((tx) => this.insertMember(tx, tripId, member, tokenHash));
+  }
+
+  async getTokenHash(tripId: string, memberId: string) {
+    const { rows } = await this.db.query<{ token_hash: string }>(
+      `select t.token_hash from member_tokens t join trip_members m on m.id = t.trip_member_id
+       where m.trip_id = $1 and m.id = $2`,
+      [tripId, memberId],
+    );
+    return rows[0]?.token_hash;
+  }
+
+  async setConstraints(tripId: string, memberId: string, c: Constraints) {
+    await this.db.query(
+      `insert into member_constraints (trip_member_id, date_option_ids, budget_minor, budget_currency, origin, must_haves, updated_at)
+       select id, $3, $4, $5, $6, $7, now() from trip_members where trip_id = $1 and id = $2
+       on conflict (trip_member_id) do update set
+         date_option_ids = excluded.date_option_ids, budget_minor = excluded.budget_minor,
+         budget_currency = excluded.budget_currency, origin = excluded.origin,
+         must_haves = excluded.must_haves, updated_at = now()`,
+      [tripId, memberId, c.dateOptionIds, c.budget.amount, c.budget.currency, c.origin, c.mustHaves],
+    );
+  }
+
+  async setPlans(tripId: string, result: PlanTripResult) {
+    await this.db.transaction(async (tx) => {
+      const { rows } = await tx.query<{ round: number }>(
+        `select coalesce(max(round), 0) + 1 as round from plan_rounds where trip_id = $1`,
+        [tripId],
+      );
+      const round = Number(rows[0]!.round);
+      await tx.query(`delete from votes where trip_id = $1`, [tripId]);
+      await tx.query(
+        `insert into plan_rounds (trip_id, round, date_option_id, summary) values ($1, $2, $3, $4)`,
+        [
+          tripId,
+          round,
+          result.dateOption.id,
+          JSON.stringify({ dateOption: result.dateOption, dates: result.dates, cannotMake: result.cannotMake, warnings: result.warnings, provider: result.provider }),
+        ],
+      );
+      for (const p of result.plans) {
+        await tx.query(
+          `insert into plans (id, trip_id, round, letter, role, facts, why, tradeoff, written_by,
+                              per_person_minor, currency, prices_checked_at, links)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+          [p.id, tripId, round, p.facts.letter, p.facts.role, JSON.stringify(p.facts), p.why, p.tradeoff, p.writtenBy,
+           p.perPerson.amount, p.perPerson.currency, p.pricesCheckedAt, JSON.stringify(p.links)],
+        );
+      }
+    });
+  }
+
+  async getPlans(tripId: string): Promise<PlanTripResult | undefined> {
+    const rounds = await this.db.query<{ round: number; summary: Omit<PlanTripResult, "plans"> }>(
+      `select round, summary from plan_rounds where trip_id = $1 order by round desc limit 1`,
+      [tripId],
+    );
+    const latest = rounds.rows[0];
+    if (!latest) return undefined;
+    const plans = await this.db.query<PlanRow>(
+      `select id, letter, facts, why, tradeoff, written_by, per_person_minor, currency, prices_checked_at, links
+       from plans where trip_id = $1 and round = $2 order by letter`,
+      [tripId, latest.round],
+    );
+    return {
+      ...latest.summary,
+      plans: plans.rows.map((p) => ({
+        id: p.id,
+        facts: p.facts,
+        why: p.why,
+        tradeoff: p.tradeoff,
+        writtenBy: p.written_by,
+        perPerson: { amount: Number(p.per_person_minor), currency: p.currency.trim() },
+        links: p.links,
+        pricesCheckedAt: iso(p.prices_checked_at),
+      })),
+    };
+  }
+
+  async setVote(tripId: string, memberId: string, planId: string) {
+    await this.db.query(
+      `insert into votes (trip_id, trip_member_id, plan_id) values ($1, $2, $3)
+       on conflict (trip_id, trip_member_id) do update set plan_id = excluded.plan_id, voted_at = now()`,
+      [tripId, memberId, planId],
+    );
+  }
+
+  async getVotes(tripId: string) {
+    const { rows } = await this.db.query<{ trip_member_id: string; plan_id: string }>(
+      `select trip_member_id, plan_id from votes where trip_id = $1`,
+      [tripId],
+    );
+    return Object.fromEntries(rows.map((r) => [r.trip_member_id, r.plan_id]));
+  }
+
+  async addExpense(e: StoredExpense) {
+    await this.db.transaction(async (tx) => {
+      await tx.query(
+        `insert into expenses (id, trip_id, payer_id, description, amount_minor, currency, created_at)
+         values ($1, $2, $3, $4, $5, $6, $7)`,
+        [e.id, e.tripId, e.payerId, e.description, e.amount.amount, e.amount.currency, e.createdAt],
+      );
+      for (const s of e.shares) {
+        await tx.query(
+          `insert into expense_shares (expense_id, trip_member_id, amount_minor) values ($1, $2, $3)`,
+          [e.id, s.memberId, s.amount.amount],
+        );
+      }
+    });
+  }
+
+  async listExpenses(tripId: string): Promise<StoredExpense[]> {
+    const { rows } = await this.db.query<{
+      id: string;
+      payer_id: string;
+      description: string;
+      amount_minor: string | number;
+      currency: string;
+      created_at: Date | string;
+      shares: { memberId: string; amount: number }[];
+    }>(
+      `select e.id, e.payer_id, e.description, e.amount_minor, e.currency, e.created_at,
+              coalesce(json_agg(json_build_object('memberId', s.trip_member_id, 'amount', s.amount_minor))
+                       filter (where s.expense_id is not null), '[]') as shares
+       from expenses e left join expense_shares s on s.expense_id = e.id
+       where e.trip_id = $1 group by e.id order by e.created_at, e.id`,
+      [tripId],
+    );
+    return rows.map((r) => {
+      const currency = r.currency.trim();
+      return {
+        id: r.id,
+        tripId,
+        payerId: r.payer_id,
+        description: r.description,
+        amount: { amount: Number(r.amount_minor), currency },
+        shares: r.shares.map((s) => ({ memberId: s.memberId, amount: { amount: Number(s.amount), currency } })),
+        createdAt: iso(r.created_at),
+      };
+    });
+  }
+
+  private async insertMember(tx: Db, tripId: string, member: Member, tokenHash: string) {
+    await tx.query(`insert into trip_members (id, trip_id, display_name, role) values ($1, $2, $3, $4)`, [
+      member.id,
+      tripId,
+      member.name,
+      member.role,
+    ]);
+    await tx.query(`insert into member_tokens (trip_member_id, token_hash) values ($1, $2)`, [member.id, tokenHash]);
+    if (member.constraints) await this.setConstraintsIn(tx, tripId, member.id, member.constraints);
+  }
+
+  private async setConstraintsIn(tx: Db, tripId: string, memberId: string, c: Constraints) {
+    await new PostgresStore(tx).setConstraints(tripId, memberId, c);
+  }
+}

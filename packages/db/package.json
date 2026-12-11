@@ -3,12 +3,21 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Checks the Supabase migrations against a real (in-process) Postgres.",
+  "description": "Supabase migrations: a runner, connection settings, and an in-process Postgres for tests.",
   "scripts": {
+    "migrate": "tsx scripts/migrate.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p ."
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.3"
+    "@electric-sql/pglite": "^0.6.3",
+    "@types/pg": "^8.23.1"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
   }
 }
