@@ -1,5 +1,6 @@
 import type { PlanTripResult } from "@tragent/agent";
 import type { Constraints, DateOption, Member, PublicPlan, Trip } from "@tragent/shared";
+import type { PayHandles } from "./payLinks.js";
 import type { BookingKind, Choice, Store, StoreCheck, StoredExpense, StoredPayment } from "./store.js";
 
 /** The slice of a Postgres client we use: node-postgres and PGlite both fit. */
@@ -38,6 +39,10 @@ export const AUTO_MIGRATIONS: { name: string; statements: string[] }[] = [
     statements: [
       `alter table public.expenses add column if not exists added_by uuid references public.trip_members (id) on delete set null`,
     ],
+  },
+  {
+    name: "0006_pay_handles",
+    statements: [`alter table public.trip_members add column if not exists pay_handles jsonb not null default '{}'`],
   },
 ];
 
@@ -370,6 +375,24 @@ export class PostgresStore implements Store {
       amount: { amount: Number(r.amount_minor), currency: r.currency.trim() },
       createdAt: iso(r.paid_at),
     }));
+  }
+
+  async setPayHandles(tripId: string, memberId: string, handles: PayHandles) {
+    await this.ensureSchema();
+    await this.db.query(`update trip_members set pay_handles = $3 where trip_id = $1 and id = $2`, [
+      tripId,
+      memberId,
+      JSON.stringify(handles),
+    ]);
+  }
+
+  async getPayHandles(tripId: string) {
+    await this.ensureSchema();
+    const { rows } = await this.db.query<{ id: string; pay_handles: PayHandles }>(
+      `select id, pay_handles from trip_members where trip_id = $1`,
+      [tripId],
+    );
+    return Object.fromEntries(rows.filter((r) => Object.keys(r.pay_handles ?? {}).length).map((r) => [r.id, r.pay_handles]));
   }
 
   async deletePayment(tripId: string, paymentId: string) {

@@ -1,10 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { api, ApiError, type BalancesView, type ExpensesView, type PublicTrip } from "@/lib/api";
+import { api, ApiError, type BalancesView, type ExpensesView, type PayHandles, type PublicTrip } from "@/lib/api";
 import { centsToDecimal, exactMoney, parseAmount, shortDate } from "@/lib/format";
 
 const POLL_MS = 10_000;
+
+const APPS = [
+  { key: "venmo", label: "Venmo", placeholder: "@your-venmo" },
+  { key: "paypal", label: "PayPal", placeholder: "paypal.me/YourName" },
+  { key: "cashapp", label: "Cash App", placeholder: "$YourCashtag" },
+] as const;
 
 interface Props {
   trip: PublicTrip;
@@ -19,6 +25,15 @@ export function ExpensesPanel({ trip, token, meId }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [handles, setHandles] = useState<PayHandles | null>(null);
+  const [handlesError, setHandlesError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .me(trip.code, token)
+      .then((me) => setHandles(me.payHandles ?? {}))
+      .catch(() => setHandles({}));
+  }, [trip.code, token]);
 
   const load = useCallback(async () => {
     try {
@@ -36,14 +51,17 @@ export function ExpensesPanel({ trip, token, meId }: Props) {
     return () => clearInterval(id);
   }, [load]);
 
-  async function act(key: string, fn: () => Promise<unknown>) {
+  /** Runs an action, refreshes, and says whether it worked. */
+  async function act(key: string, fn: () => Promise<unknown>): Promise<boolean> {
     setBusy(key);
     setError(null);
     try {
       await fn();
       await load();
+      return true;
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "That didn't work. Try again.");
+      return false;
     } finally {
       setBusy(null);
       setConfirming(null);
@@ -94,29 +112,72 @@ export function ExpensesPanel({ trip, token, meId }: Props) {
           <ul className="facts" style={{ gap: 10 }}>
             {balances.transfers.map((t) => {
               const key = `pay:${t.from}:${t.to}`;
+              const links = APPS.filter((app) => t.payLinks?.[app.key]);
               return (
-                <li key={key} className="row spread wrap">
-                  <span style={{ color: "var(--text)" }}>
-                    {t.from === meId ? "You pay" : `${t.fromName} pays`} {t.to === meId ? "you" : t.toName}{" "}
-                    <b className="money">{t.formatted}</b>
-                  </span>
-                  {t.from === meId ? (
-                    <button
-                      type="button"
-                      className="btn primary small"
-                      disabled={busy === key}
-                      onClick={() => act(key, () => api.addPayment(trip.code, token, t.to, centsToDecimal(t.amount.amount)))}
-                    >
-                      {busy === key ? <span className="spinner" /> : `I paid ${t.toName}`}
-                    </button>
-                  ) : (
-                    <span className="small faint">{t.to === meId ? `Waiting for ${t.fromName}` : ""}</span>
-                  )}
+                <li key={key} className="settle-row">
+                  <div className="row spread wrap">
+                    <span style={{ color: "var(--text)" }}>
+                      {t.from === meId ? "You pay" : `${t.fromName} pays`} {t.to === meId ? "you" : t.toName}{" "}
+                      <b className="money">{t.formatted}</b>
+                    </span>
+                    {t.from === meId ? (
+                      <button
+                        type="button"
+                        className="btn primary small"
+                        disabled={busy === key}
+                        onClick={() => act(key, () => api.addPayment(trip.code, token, t.to, centsToDecimal(t.amount.amount)))}
+                      >
+                        {busy === key ? <span className="spinner" /> : `I paid ${t.toName}`}
+                      </button>
+                    ) : (
+                      <span className="small faint">{t.to === meId ? `Waiting for ${t.fromName}` : ""}</span>
+                    )}
+                  </div>
+                  {t.from === meId &&
+                    (links.length > 0 ? (
+                      <div className="row wrap pay-links">
+                        <span className="small muted">Pay with</span>
+                        {links.map((app) => (
+                          <a key={app.key} className="chip" href={t.payLinks![app.key]} target="_blank" rel="noopener noreferrer">
+                            {app.label} ↗
+                          </a>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="small faint">{t.toName} hasn't added Venmo, PayPal or Cash App yet. Pay them however you usually do.</span>
+                    ))}
                 </li>
               );
             })}
           </ul>
+          {balances.transfers.some((t) => t.from === meId && t.payLinks && Object.keys(t.payLinks).length > 0) && (
+            <p className="small faint">Links open the app with the amount filled in. Come back and tap “I paid” once it's sent.</p>
+          )}
         </section>
+      )}
+
+      {handles && (
+        <PayHandlesForm
+          handles={handles}
+          owed={!mine.even && !mine.owes}
+          busy={busy === "handles"}
+          error={handlesError}
+          onSave={async (next) => {
+            setBusy("handles");
+            setHandlesError(null);
+            try {
+              const saved = await api.setPayHandles(trip.code, token, next);
+              setHandles(saved.payHandles);
+              await load();
+              return true;
+            } catch (err) {
+              setHandlesError(err instanceof ApiError ? err.message : "Couldn't save that. Try again.");
+              return false;
+            } finally {
+              setBusy(null);
+            }
+          }}
+        />
       )}
 
       <AddExpenseForm trip={trip} meId={meId} busy={busy === "add"} onAdd={(body) => act("add", () => api.addExpense(trip.code, token, body))} />
@@ -187,6 +248,84 @@ export function ExpensesPanel({ trip, token, meId }: Props) {
   );
 }
 
+/** Where people can send you money back. Collapsed once filled in. */
+function PayHandlesForm(props: {
+  handles: PayHandles;
+  owed: boolean;
+  busy: boolean;
+  error: string | null;
+  onSave: (h: PayHandles) => Promise<boolean>;
+}) {
+  const saved = APPS.filter((app) => props.handles[app.key]);
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<PayHandles>(props.handles);
+
+  useEffect(() => setDraft(props.handles), [props.handles]);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (await props.onSave(Object.fromEntries(APPS.map((app) => [app.key, (draft[app.key] ?? "").trim()])))) setOpen(false);
+  }
+
+  if (!open) {
+    return (
+      <section className={`glass card stack${props.owed && saved.length === 0 ? " nudge" : ""}`} style={{ gap: 6 }} aria-label="How you get paid back">
+        <div className="row spread wrap">
+          <h2>How you get paid back</h2>
+          <button type="button" className="btn secondary small" onClick={() => setOpen(true)}>
+            {saved.length ? "Edit" : "Add"}
+          </button>
+        </div>
+        <p className="small muted">
+          {saved.length
+            ? saved.map((app) => `${app.label} ${app.key === "cashapp" ? "$" : app.key === "venmo" ? "@" : ""}${props.handles[app.key]}`).join(" · ")
+            : props.owed
+              ? "You're owed money. Add Venmo, PayPal or Cash App so people can pay you in one tap."
+              : "Add Venmo, PayPal or Cash App so people can pay you back in one tap."}
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <form className="glass card stack" style={{ gap: 12 }} onSubmit={submit} aria-label="How you get paid back">
+      <h2>How you get paid back</h2>
+      <p className="small muted">Fill in any you use. The group only sees these on the payment they owe you.</p>
+      {APPS.map((app) => (
+        <label key={app.key} className="stack" style={{ gap: 4 }}>
+          <span className="small">{app.label}</span>
+          <input
+            className="input"
+            value={draft[app.key] ?? ""}
+            placeholder={app.placeholder}
+            maxLength={100}
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            onChange={(e) => setDraft({ ...draft, [app.key]: e.target.value })}
+          />
+        </label>
+      ))}
+      {props.error && <p className="notice error">{props.error}</p>}
+      <div className="row" style={{ gap: 8 }}>
+        <button type="submit" className="btn primary" disabled={props.busy}>
+          {props.busy ? <span className="spinner" /> : "Save"}
+        </button>
+        <button
+          type="button"
+          className="btn secondary"
+          onClick={() => {
+            setDraft(props.handles);
+            setOpen(false);
+          }}
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
 /** Asks for a second tap instead of a browser confirm dialog. */
 function ConfirmButton(props: {
   id: string;
@@ -215,7 +354,7 @@ function AddExpenseForm(props: {
   trip: PublicTrip;
   meId: string;
   busy: boolean;
-  onAdd: (body: { description: string; amount: string; payerId: string; splitAmong: string[] }) => Promise<void>;
+  onAdd: (body: { description: string; amount: string; payerId: string; splitAmong: string[] }) => Promise<boolean>;
 }) {
   const { trip, meId } = props;
   const everyone = trip.members.map((m) => m.id);
@@ -236,7 +375,8 @@ function AddExpenseForm(props: {
     if (!description.trim()) return setProblem("Say what it was for, like 'Groceries'.");
     if (!parsed || Number(parsed) <= 0) return setProblem("Enter an amount like 240 or 240.50.");
     if (split.length === 0) return setProblem("Pick at least one person to split it with.");
-    await props.onAdd({ description: description.trim(), amount: parsed, payerId, splitAmong: split });
+    // Keep what they typed if it didn't save.
+    if (!(await props.onAdd({ description: description.trim(), amount: parsed, payerId, splitAmong: split }))) return;
     setDescription("");
     setAmount("");
   }

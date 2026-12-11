@@ -21,6 +21,7 @@ import {
 import { newMemberToken, newTripCode, parseToken, secretMatches } from "./auth.js";
 import { DEFAULT_LIMITS, type Limits, type Rule, waitText } from "./limits.js";
 import { flightSearchUrl, staySearchUrls } from "./booking.js";
+import { cleanHandles, payHandlesSchema, payLinks } from "./payLinks.js";
 import type { BookingKind, Choice, Store } from "./store.js";
 
 class NotFound extends Error {}
@@ -260,8 +261,15 @@ export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS }: 
   app.get("/trips/:ref/me", async (c) => {
     const trip = await loadTrip(c.req.param("ref"));
     const me = await requireMember(c, trip);
-    const votes = await store.getVotes(trip.id);
-    return c.json({ id: me.id, name: me.name, role: me.role, constraints: me.constraints ?? null, vote: votes[me.id] ?? null });
+    const [votes, handles] = await Promise.all([store.getVotes(trip.id), store.getPayHandles(trip.id)]);
+    return c.json({
+      id: me.id,
+      name: me.name,
+      role: me.role,
+      constraints: me.constraints ?? null,
+      vote: votes[me.id] ?? null,
+      payHandles: handles[me.id] ?? {},
+    });
   });
 
   // Dates, private budget, airport and must-haves.
@@ -450,11 +458,25 @@ export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS }: 
     return c.body(null, 204);
   });
 
+  // How you'd like to be paid back: Venmo, PayPal, Cash App (any or none).
+  app.put("/trips/:ref/me/pay-handles", async (c) => {
+    const trip = await loadTrip(c.req.param("ref"));
+    const me = await requireMember(c, trip);
+    const handles = cleanHandles(payHandlesSchema.parse(await c.req.json()));
+    await enforce(`answers:${me.id}:h`, limits.answersPerMemberHour, "You've updated your details a lot this hour.");
+    await store.setPayHandles(trip.id, me.id, handles);
+    return c.json({ payHandles: handles });
+  });
+
   // Who's up and who's down, after paybacks, and the fewest payments to even out.
   app.get("/trips/:ref/balances", async (c) => {
     const trip = await loadTrip(c.req.param("ref"));
     const me = await requireMember(c, trip);
-    const [expenses, payments] = await Promise.all([store.listExpenses(trip.id), store.listPayments(trip.id)]);
+    const [expenses, payments, handles] = await Promise.all([
+      store.listExpenses(trip.id),
+      store.listPayments(trip.id),
+      store.getPayHandles(trip.id),
+    ]);
     const balances = applyPayments(computeBalances(expenses, trip.currency), payments, trip.currency);
     const name = nameOf(trip);
     const show = (amount: number) => formatMoney(money(Math.abs(amount), trip.currency));
@@ -475,6 +497,8 @@ export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS }: 
         amount: t.amount,
         formatted: formatMoney(t.amount),
         involvesMe: t.from === me.id || t.to === me.id,
+        // Only the person paying gets links, filled in for this amount.
+        ...(t.from === me.id ? { payLinks: payLinks(handles[t.to] ?? {}, t.amount.amount, trip.currency, `Tragent: ${trip.title}`) } : {}),
       })),
     });
   });

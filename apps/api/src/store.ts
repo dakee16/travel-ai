@@ -1,4 +1,5 @@
 import type { PlanTripResult } from "@tragent/agent";
+import type { PayHandles } from "./payLinks.js";
 import type { Constraints, Member, Money, Share, Trip } from "@tragent/shared";
 
 const DAY_SECONDS = 86400;
@@ -52,6 +53,9 @@ export interface Store {
   addPayment(payment: StoredPayment): Promise<void>;
   listPayments(tripId: string): Promise<StoredPayment[]>;
   deletePayment(tripId: string, paymentId: string): Promise<boolean>;
+  /** Venmo / PayPal / Cash App handles, for pay-back links. */
+  setPayHandles(tripId: string, memberId: string, handles: PayHandles): Promise<void>;
+  getPayHandles(tripId: string): Promise<Record<string, PayHandles>>;
   /**
    * Counts one hit for `key` in the current fixed window of `windowSeconds`.
    * Returns the hit count so far in this window and seconds until it resets.
@@ -93,6 +97,7 @@ export class MemoryStore implements Store {
   private counters = new Map<string, number>();
   private choices = new Map<string, Choice>();
   private payments = new Map<string, StoredPayment[]>();
+  private handles = new Map<string, Record<string, PayHandles>>();
   private booked = new Map<string, Set<string>>();
 
   constructor(private readonly now: () => number = Date.now) {}
@@ -193,6 +198,14 @@ export class MemoryStore implements Store {
 
   async listPayments(tripId: string) {
     return structuredClone(this.payments.get(tripId) ?? []);
+  }
+
+  async setPayHandles(tripId: string, memberId: string, handles: PayHandles) {
+    this.handles.set(tripId, { ...(this.handles.get(tripId) ?? {}), [memberId]: { ...handles } });
+  }
+
+  async getPayHandles(tripId: string) {
+    return structuredClone(this.handles.get(tripId) ?? {});
   }
 
   async deletePayment(tripId: string, paymentId: string) {

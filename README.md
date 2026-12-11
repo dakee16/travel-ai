@@ -106,7 +106,8 @@ Change them in `apps/api/src/limits.ts`. Reading a trip or its plans isn't limit
 | DELETE | `/trips/:ref/expenses/:id` | adder, payer or organizer | Delete an expense |
 | POST | `/trips/:ref/payments` | yours | "I paid Maya back $310": counts toward evening out |
 | DELETE | `/trips/:ref/payments/:id` | either person or organizer | Undo a payback |
-| GET | `/trips/:ref/balances` | member | Your balance, everyone's, and the fewest payments left to settle up |
+| PUT | `/trips/:ref/me/pay-handles` | member | Your Venmo / PayPal / Cash App names for pay-back links |
+| GET | `/trips/:ref/balances` | member | Your balance, everyone's, and the fewest payments left to settle up (with pay links on the ones you owe) |
 
 ## Not yet
 

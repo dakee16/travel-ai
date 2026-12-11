@@ -20,6 +20,14 @@ export interface Me {
   role: "organizer" | "member";
   constraints: Constraints | null;
   vote: string | null;
+  /** How this person likes to be paid back. Missing on older API versions. */
+  payHandles?: PayHandles;
+}
+
+export interface PayHandles {
+  venmo?: string;
+  paypal?: string;
+  cashapp?: string;
 }
 
 export interface Votes {
@@ -96,6 +104,8 @@ export interface BalancesView {
     amount: { amount: number; currency: string };
     formatted: string;
     involvesMe: boolean;
+    /** Only on rows where you're the one paying: apps opened with the amount filled in. */
+    payLinks?: { venmo?: string; paypal?: string; cashapp?: string };
   }[];
 }
 
@@ -170,6 +180,8 @@ export const api = {
     request<{ id: string }>(`/trips/${encodeURIComponent(code)}/payments`, { method: "POST", token, body: { toMemberId, amount } }),
   deletePayment: (code: string, token: string, id: string) =>
     request<void>(`/trips/${encodeURIComponent(code)}/payments/${encodeURIComponent(id)}`, { method: "DELETE", token }),
+  setPayHandles: (code: string, token: string, handles: PayHandles) =>
+    request<{ payHandles: PayHandles }>(`/trips/${encodeURIComponent(code)}/me/pay-handles`, { method: "PUT", token, body: handles }),
   vote: (code: string, token: string, planId: string) =>
     request<Votes>(`/trips/${encodeURIComponent(code)}/me/vote`, { method: "PUT", token, body: { planId } }),
 };

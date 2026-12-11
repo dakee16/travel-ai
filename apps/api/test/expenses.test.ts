@@ -147,4 +147,27 @@ describe.each(stores)("expenses and paybacks (%s)", (_label, makeStore) => {
     const after = (await (await call(app, "GET", `/trips/${code}/expenses`, { token: t.Sam })).json()) as ExpensesView;
     expect(after.expenses).toEqual([]);
   });
+
+  it("gives the person paying one-tap links to the person they owe", async () => {
+    const { app, code, t, id } = await trip();
+    await call(app, "POST", `/trips/${code}/expenses`, { token: t.Maya, body: { description: "Villa", amount: "900" } });
+    expect((await call(app, "PUT", `/trips/${code}/me/pay-handles`, { token: t.Maya, body: { paypal: "maya r!" } })).status).toBe(400);
+    const saved = await call(app, "PUT", `/trips/${code}/me/pay-handles`, { token: t.Maya, body: { venmo: "@maya-r", paypal: "paypal.me/MayaR" } });
+    expect(await saved.json()).toEqual({ payHandles: { venmo: "maya-r", paypal: "MayaR" } });
+
+    const me = (await (await call(app, "GET", `/trips/${code}/me`, { token: t.Maya })).json()) as { payHandles: object };
+    expect(me.payHandles).toEqual({ venmo: "maya-r", paypal: "MayaR" });
+
+    type WithLinks = { transfers: { fromName: string; payLinks?: { venmo?: string; paypal?: string; cashapp?: string } }[] };
+    const forSam = (await (await call(app, "GET", `/trips/${code}/balances`, { token: t.Sam })).json()) as WithLinks;
+    const samRow = forSam.transfers.find((x) => x.fromName === "Sam")!;
+    expect(samRow.payLinks).toEqual({
+      venmo: "https://venmo.com/maya-r?txn=pay&amount=300.00&note=Tragent%3A+Vegas",
+      paypal: "https://paypal.me/MayaR/300.00USD",
+    });
+    // Nobody else gets links on Sam's row.
+    const forDaksh = (await (await call(app, "GET", `/trips/${code}/balances`, { token: t.Daksh })).json()) as WithLinks;
+    expect(forDaksh.transfers.find((x) => x.fromName === "Sam")!.payLinks).toBeUndefined();
+    void id;
+  });
 });
