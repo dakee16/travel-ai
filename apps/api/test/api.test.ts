@@ -169,13 +169,14 @@ describe.each(stores)("Tragent API (%s store)", (_label, makeStore) => {
     await call(app, "POST", `/trips/${trip.code}/expenses`, { token: tokens.Alex, body: { description: "Groceries", amount: "240.00" } });
     await call(app, "POST", `/trips/${trip.code}/expenses`, { token: tokens.Maya, body: { payerId: ids.Jordan, description: "Catamaran", amount: "540" } });
 
-    const { balances, transfers } = (await (await call(app, "GET", `/trips/${trip.code}/balances`)).json()) as {
+    expect((await call(app, "GET", `/trips/${trip.code}/balances`)).status).toBe(401);
+    const { balances, transfers } = (await (await call(app, "GET", `/trips/${trip.code}/balances`, { token: tokens.Sam })).json()) as {
       balances: { name: string; formatted: string; owes: boolean }[];
-      transfers: { fromName: string; toName: string; amount: string }[];
+      transfers: { fromName: string; toName: string; formatted: string }[];
     };
     expect(balances.find((b) => b.name === "Maya")).toMatchObject({ formatted: "$1,420", owes: false });
     expect(balances.find((b) => b.name === "Sam")).toMatchObject({ formatted: "$440", owes: true });
-    expect(transfers).toContainEqual(expect.objectContaining({ fromName: "Alex", toName: "Jordan", amount: "$100" }));
+    expect(transfers).toContainEqual(expect.objectContaining({ fromName: "Alex", toName: "Jordan", formatted: "$100" }));
   });
 
   it("rejects bad input with clear errors", async () => {

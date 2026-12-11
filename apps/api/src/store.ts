@@ -11,6 +11,18 @@ export interface StoredExpense {
   amount: Money;
   shares: Share[];
   createdAt: string;
+  /** The member who added it (may differ from who paid). */
+  addedBy?: string;
+}
+
+/** A payback someone already made, e.g. Sam paid Maya $310. */
+export interface StoredPayment {
+  id: string;
+  tripId: string;
+  from: string;
+  to: string;
+  amount: Money;
+  createdAt: string;
 }
 
 /**
@@ -35,6 +47,11 @@ export interface Store {
   getVotes(tripId: string): Promise<Record<string, string>>;
   addExpense(expense: StoredExpense): Promise<void>;
   listExpenses(tripId: string): Promise<StoredExpense[]>;
+  /** Returns false when there was no such expense on this trip. */
+  deleteExpense(tripId: string, expenseId: string): Promise<boolean>;
+  addPayment(payment: StoredPayment): Promise<void>;
+  listPayments(tripId: string): Promise<StoredPayment[]>;
+  deletePayment(tripId: string, paymentId: string): Promise<boolean>;
   /**
    * Counts one hit for `key` in the current fixed window of `windowSeconds`.
    * Returns the hit count so far in this window and seconds until it resets.
@@ -75,6 +92,7 @@ export class MemoryStore implements Store {
   private expenses = new Map<string, StoredExpense[]>();
   private counters = new Map<string, number>();
   private choices = new Map<string, Choice>();
+  private payments = new Map<string, StoredPayment[]>();
   private booked = new Map<string, Set<string>>();
 
   constructor(private readonly now: () => number = Date.now) {}
@@ -158,6 +176,30 @@ export class MemoryStore implements Store {
 
   async listExpenses(tripId: string) {
     return structuredClone(this.expenses.get(tripId) ?? []);
+  }
+
+  async deleteExpense(tripId: string, expenseId: string) {
+    const list = this.expenses.get(tripId) ?? [];
+    const next = list.filter((e) => e.id !== expenseId);
+    this.expenses.set(tripId, next);
+    return next.length !== list.length;
+  }
+
+  async addPayment(payment: StoredPayment) {
+    const list = this.payments.get(payment.tripId) ?? [];
+    list.push(structuredClone(payment));
+    this.payments.set(payment.tripId, list);
+  }
+
+  async listPayments(tripId: string) {
+    return structuredClone(this.payments.get(tripId) ?? []);
+  }
+
+  async deletePayment(tripId: string, paymentId: string) {
+    const list = this.payments.get(tripId) ?? [];
+    const next = list.filter((p) => p.id !== paymentId);
+    this.payments.set(tripId, next);
+    return next.length !== list.length;
   }
 
   async hit(key: string, windowSeconds: number) {

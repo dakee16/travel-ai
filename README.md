@@ -101,8 +101,12 @@ Change them in `apps/api/src/limits.ts`. Reading a trip or its plans isn't limit
 | POST | `/trips/:ref/choice` | organizer | Lock in the plan the group is going with (`null` unlocks) |
 | GET | `/trips/:ref/booking` | optional | Who books what, with filled-in links; with your token, your own flight |
 | PUT | `/trips/:ref/me/booked/flight` or `/stay` | yours | "I booked it" (or undo); the organizer books the stay |
-| POST | `/trips/:ref/expenses` | yours | Add an expense, split evenly (same currency for now) |
-| GET | `/trips/:ref/balances` | | Balances and the fewest payments to settle up |
+| POST | `/trips/:ref/expenses` | yours | Add an expense, split evenly among everyone or `splitAmong` (same currency for now) |
+| GET | `/trips/:ref/expenses` | member | Expenses and paybacks, newest first |
+| DELETE | `/trips/:ref/expenses/:id` | adder, payer or organizer | Delete an expense |
+| POST | `/trips/:ref/payments` | yours | "I paid Maya back $310": counts toward evening out |
+| DELETE | `/trips/:ref/payments/:id` | either person or organizer | Undo a payback |
+| GET | `/trips/:ref/balances` | member | Your balance, everyone's, and the fewest payments left to settle up |
 
 ## Not yet
 

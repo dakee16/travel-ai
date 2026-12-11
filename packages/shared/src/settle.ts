@@ -45,6 +45,29 @@ export function computeBalances(
   return balances;
 }
 
+export interface Payment {
+  /** Who paid. */
+  from: string;
+  /** Who got the money. */
+  to: string;
+  amount: Money;
+}
+
+/**
+ * Counts paybacks people have already made: paying moves both people toward
+ * even. Returns new balances; the input is left alone.
+ */
+export function applyPayments(balances: Map<string, number>, payments: Payment[], currency: string): Map<string, number> {
+  const next = new Map(balances);
+  const bump = (id: string, delta: number) => next.set(id, (next.get(id) ?? 0) + delta);
+  for (const p of payments) {
+    if (p.amount.currency !== currency) throw new Error(`A payment is in ${p.amount.currency}; convert it to ${currency} first`);
+    bump(p.from, p.amount.amount);
+    bump(p.to, -p.amount.amount);
+  }
+  return next;
+}
+
 /**
  * Settles everyone up with few payments: the person who owes most pays the
  * person who is owed most, until everyone is square. Ties break by id so the

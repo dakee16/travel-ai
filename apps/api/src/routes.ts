@@ -13,6 +13,7 @@ import {
   fromDecimal,
   isoDate,
   money,
+  applyPayments,
   simplifyDebts,
   splitEqually,
   tripSchema,
@@ -51,6 +52,10 @@ const createTripBody = z.object({
 
 const joinBody = z.object({ name: z.string().trim().min(1).max(60) });
 const voteBody = z.object({ planId: z.string() });
+const paymentBody = z.object({
+  toMemberId: z.string(),
+  amount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Use an amount like 310 or 310.50"),
+});
 const choiceBody = z.object({ planId: z.string().nullable() });
 const bookedBody = z.object({ booked: z.boolean() });
 const bookingKind = z.enum(["flight", "stay"]);
@@ -77,6 +82,13 @@ export function publicTrip(trip: Trip) {
     dateOptions: trip.dateOptions.map((d) => ({ ...d, label: formatDateRange(d.start, d.end) })),
     members: trip.members.map((m) => ({ id: m.id, name: m.name, role: m.role, hasAnswered: Boolean(m.constraints) })),
   };
+}
+
+const nameOf = (trip: Trip) => (id: string) => trip.members.find((m) => m.id === id)?.name ?? "Someone";
+
+/** The organizer, or one of the people involved, can change or delete something. */
+function canChange(trip: Trip, me: Member, involved: (string | undefined)[]) {
+  return me.role === "organizer" || involved.includes(me.id);
 }
 
 /** Plans plus the vote count for each and the plan the organizer locked in. */
@@ -345,11 +357,12 @@ export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS }: 
     }
     const memberIds = trip.members.map((m) => m.id);
     const payerId = body.payerId ?? me.id;
-    const splitAmong = body.splitAmong ?? memberIds;
+    const splitAmong = [...new Set(body.splitAmong ?? memberIds)];
     const strangers = [payerId, ...splitAmong].filter((id) => !memberIds.includes(id));
     if (strangers.length) throw new NotFound(`Not on this trip: ${strangers.join(", ")}`);
 
     const amount = fromDecimal(body.amount, currency);
+    if (amount.amount <= 0) throw new Unprocessable("Enter an amount above zero.");
     const expense = {
       id: randomUUID(),
       tripId: trip.id,
@@ -358,27 +371,110 @@ export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS }: 
       amount,
       shares: splitEqually(amount, splitAmong),
       createdAt: new Date().toISOString(),
+      addedBy: me.id,
     };
     await store.addExpense(expense);
     return c.json({ id: expense.id, amount: formatMoney(amount) }, 201);
   });
 
+  /** Expenses and paybacks are for people on the trip, not anyone holding the link. */
+  app.get("/trips/:ref/expenses", async (c) => {
+    const trip = await loadTrip(c.req.param("ref"));
+    const me = await requireMember(c, trip);
+    const name = nameOf(trip);
+    const [expenses, payments] = await Promise.all([store.listExpenses(trip.id), store.listPayments(trip.id)]);
+    return c.json({
+      expenses: expenses
+        .slice()
+        .reverse()
+        .map((e) => ({
+          id: e.id,
+          description: e.description,
+          amount: e.amount,
+          formatted: formatMoney(e.amount),
+          payer: { id: e.payerId, name: name(e.payerId) },
+          addedBy: e.addedBy ? { id: e.addedBy, name: name(e.addedBy) } : null,
+          shares: e.shares.map((s) => ({ memberId: s.memberId, name: name(s.memberId), formatted: formatMoney(s.amount) })),
+          createdAt: e.createdAt,
+          canDelete: canChange(trip, me, [e.addedBy, e.payerId]),
+        })),
+      payments: payments
+        .slice()
+        .reverse()
+        .map((p) => ({
+          id: p.id,
+          from: { id: p.from, name: name(p.from) },
+          to: { id: p.to, name: name(p.to) },
+          amount: p.amount,
+          formatted: formatMoney(p.amount),
+          createdAt: p.createdAt,
+          canDelete: canChange(trip, me, [p.from, p.to]),
+        })),
+    });
+  });
+
+  app.delete("/trips/:ref/expenses/:id", async (c) => {
+    const trip = await loadTrip(c.req.param("ref"));
+    const me = await requireMember(c, trip);
+    const expense = (await store.listExpenses(trip.id)).find((e) => e.id === c.req.param("id"));
+    if (!expense) throw new NotFound("That expense isn't on this trip.");
+    if (!canChange(trip, me, [expense.addedBy, expense.payerId])) {
+      throw new Forbidden("Only whoever added or paid for it, or the organizer, can delete this expense.");
+    }
+    await store.deleteExpense(trip.id, expense.id);
+    return c.body(null, 204);
+  });
+
+  // "I paid Maya back $310": counts toward evening out.
+  app.post("/trips/:ref/payments", async (c) => {
+    const trip = await loadTrip(c.req.param("ref"));
+    const me = await requireMember(c, trip);
+    const body = paymentBody.parse(await c.req.json());
+    await enforce(`payment:${me.id}:h`, limits.expensesPerMemberHour, "Lots of payments recorded this hour.");
+    if (body.toMemberId === me.id) throw new Unprocessable("You can't pay yourself back.");
+    if (!trip.members.some((m) => m.id === body.toMemberId)) throw new NotFound("That person isn't on this trip.");
+    const amount = fromDecimal(body.amount, trip.currency);
+    if (amount.amount <= 0) throw new Unprocessable("Enter an amount above zero.");
+    const payment = { id: randomUUID(), tripId: trip.id, from: me.id, to: body.toMemberId, amount, createdAt: new Date().toISOString() };
+    await store.addPayment(payment);
+    return c.json({ id: payment.id, amount: formatMoney(amount) }, 201);
+  });
+
+  app.delete("/trips/:ref/payments/:id", async (c) => {
+    const trip = await loadTrip(c.req.param("ref"));
+    const me = await requireMember(c, trip);
+    const payment = (await store.listPayments(trip.id)).find((p) => p.id === c.req.param("id"));
+    if (!payment) throw new NotFound("That payment isn't on this trip.");
+    if (!canChange(trip, me, [payment.from, payment.to])) throw new Forbidden("Only the two people in this payment can undo it.");
+    await store.deletePayment(trip.id, payment.id);
+    return c.body(null, 204);
+  });
+
+  // Who's up and who's down, after paybacks, and the fewest payments to even out.
   app.get("/trips/:ref/balances", async (c) => {
     const trip = await loadTrip(c.req.param("ref"));
-    const expenses = await store.listExpenses(trip.id);
-    const balances = computeBalances(expenses, trip.currency);
-    const name = (id: string) => trip.members.find((m) => m.id === id)?.name ?? "Someone";
+    const me = await requireMember(c, trip);
+    const [expenses, payments] = await Promise.all([store.listExpenses(trip.id), store.listPayments(trip.id)]);
+    const balances = applyPayments(computeBalances(expenses, trip.currency), payments, trip.currency);
+    const name = nameOf(trip);
+    const show = (amount: number) => formatMoney(money(Math.abs(amount), trip.currency));
+    const mine = balances.get(me.id) ?? 0;
     return c.json({
+      total: { amount: expenses.reduce((t, e) => t + e.amount.amount, 0), currency: trip.currency },
+      totalFormatted: show(expenses.reduce((t, e) => t + e.amount.amount, 0)),
+      me: { amount: mine, formatted: show(mine), owes: mine < 0, even: mine === 0 },
       balances: trip.members.map((m) => {
         const amount = balances.get(m.id) ?? 0;
-        return { memberId: m.id, name: m.name, amount, formatted: formatMoney(money(Math.abs(amount), trip.currency)), owes: amount < 0 };
+        return { memberId: m.id, name: m.name, amount, formatted: show(amount), owes: amount < 0 };
       }),
       transfers: simplifyDebts(balances, trip.currency).map((t) => ({
         from: t.from,
         to: t.to,
         fromName: name(t.from),
         toName: name(t.to),
-        amount: formatMoney(t.amount),
+        amount: t.amount,
+        formatted: formatMoney(t.amount),
+        involvesMe: t.from === me.id || t.to === me.id,
       })),
     });
   });

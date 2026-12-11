@@ -1,6 +1,6 @@
 import type { PlanTripResult } from "@tragent/agent";
 import type { Constraints, DateOption, Member, PublicPlan, Trip } from "@tragent/shared";
-import type { BookingKind, Choice, Store, StoreCheck, StoredExpense } from "./store.js";
+import type { BookingKind, Choice, Store, StoreCheck, StoredExpense, StoredPayment } from "./store.js";
 
 /** The slice of a Postgres client we use: node-postgres and PGlite both fit. */
 export interface Db {
@@ -31,6 +31,12 @@ export const AUTO_MIGRATIONS: { name: string; statements: string[] }[] = [
       `alter table public.trips add column if not exists chosen_plan_id uuid references public.plans (id) on delete set null`,
       `alter table public.trips add column if not exists chosen_at timestamptz`,
       `create unique index if not exists bookings_one_per_member_kind on public.bookings (trip_id, trip_member_id, kind)`,
+    ],
+  },
+  {
+    name: "0005_expense_added_by",
+    statements: [
+      `alter table public.expenses add column if not exists added_by uuid references public.trip_members (id) on delete set null`,
     ],
   },
 ];
@@ -279,11 +285,12 @@ export class PostgresStore implements Store {
   }
 
   async addExpense(e: StoredExpense) {
+    await this.ensureSchema();
     await this.db.transaction(async (tx) => {
       await tx.query(
-        `insert into expenses (id, trip_id, payer_id, description, amount_minor, currency, created_at)
-         values ($1, $2, $3, $4, $5, $6, $7)`,
-        [e.id, e.tripId, e.payerId, e.description, e.amount.amount, e.amount.currency, e.createdAt],
+        `insert into expenses (id, trip_id, payer_id, description, amount_minor, currency, created_at, added_by)
+         values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [e.id, e.tripId, e.payerId, e.description, e.amount.amount, e.amount.currency, e.createdAt, e.addedBy ?? null],
       );
       for (const s of e.shares) {
         await tx.query(
@@ -295,16 +302,18 @@ export class PostgresStore implements Store {
   }
 
   async listExpenses(tripId: string): Promise<StoredExpense[]> {
+    await this.ensureSchema();
     const { rows } = await this.db.query<{
       id: string;
       payer_id: string;
+      added_by: string | null;
       description: string;
       amount_minor: string | number;
       currency: string;
       created_at: Date | string;
       shares: { memberId: string; amount: number }[];
     }>(
-      `select e.id, e.payer_id, e.description, e.amount_minor, e.currency, e.created_at,
+      `select e.id, e.payer_id, e.added_by, e.description, e.amount_minor, e.currency, e.created_at,
               coalesce(json_agg(json_build_object('memberId', s.trip_member_id, 'amount', s.amount_minor))
                        filter (where s.expense_id is not null), '[]') as shares
        from expenses e left join expense_shares s on s.expense_id = e.id
@@ -321,8 +330,52 @@ export class PostgresStore implements Store {
         amount: { amount: Number(r.amount_minor), currency },
         shares: r.shares.map((s) => ({ memberId: s.memberId, amount: { amount: Number(s.amount), currency } })),
         createdAt: iso(r.created_at),
+        ...(r.added_by ? { addedBy: r.added_by } : {}),
       };
     });
+  }
+
+  async deleteExpense(tripId: string, expenseId: string) {
+    if (!UUID.test(expenseId)) return false;
+    const { rows } = await this.db.query(`delete from expenses where trip_id = $1 and id = $2 returning id`, [tripId, expenseId]);
+    return rows.length > 0;
+  }
+
+  async addPayment(p: StoredPayment) {
+    await this.db.query(
+      `insert into settlements (id, trip_id, from_member, to_member, amount_minor, currency, paid_at, created_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $7)`,
+      [p.id, p.tripId, p.from, p.to, p.amount.amount, p.amount.currency, p.createdAt],
+    );
+  }
+
+  async listPayments(tripId: string): Promise<StoredPayment[]> {
+    const { rows } = await this.db.query<{
+      id: string;
+      from_member: string;
+      to_member: string;
+      amount_minor: string | number;
+      currency: string;
+      paid_at: Date | string;
+    }>(
+      `select id, from_member, to_member, amount_minor, currency, paid_at from settlements
+       where trip_id = $1 and paid_at is not null order by paid_at, id`,
+      [tripId],
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      tripId,
+      from: r.from_member,
+      to: r.to_member,
+      amount: { amount: Number(r.amount_minor), currency: r.currency.trim() },
+      createdAt: iso(r.paid_at),
+    }));
+  }
+
+  async deletePayment(tripId: string, paymentId: string) {
+    if (!UUID.test(paymentId)) return false;
+    const { rows } = await this.db.query(`delete from settlements where trip_id = $1 and id = $2 returning id`, [tripId, paymentId]);
+    return rows.length > 0;
   }
 
   async hit(key: string, windowSeconds: number): Promise<{ hits: number; resetIn: number }> {

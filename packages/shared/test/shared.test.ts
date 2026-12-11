@@ -84,3 +84,23 @@ describe("settling up", () => {
     expect(() => computeBalances(bad, "USD")).toThrow(/shares add up/);
   });
 });
+
+import { applyPayments as applyPaymentsForTest } from "../src/settle.js";
+
+describe("paybacks already made", () => {
+  it("move both people toward even and leave the rest alone", () => {
+    const before = new Map([
+      ["maya", 31000],
+      ["sam", -31000],
+      ["leo", 0],
+    ]);
+    const after = applyPaymentsForTest(before, [{ from: "sam", to: "maya", amount: { amount: 31000, currency: "USD" } }], "USD");
+    expect(after.get("maya")).toBe(0);
+    expect(after.get("sam")).toBe(0);
+    expect(before.get("maya")).toBe(31000);
+  });
+
+  it("refuses other currencies", () => {
+    expect(() => applyPaymentsForTest(new Map(), [{ from: "a", to: "b", amount: { amount: 1, currency: "EUR" } }], "USD")).toThrow(/EUR/);
+  });
+});
