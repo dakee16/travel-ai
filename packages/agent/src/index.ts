@@ -1,0 +1,14 @@
+export { planTrip, type PlanTripDeps, type PlanTripResult } from "./planTrip.js";
+export { PlanningError, chooseDateOption } from "./engine/dates.js";
+export { buildCandidates, type Candidate } from "./engine/candidates.js";
+export { evaluate, type Evaluation } from "./engine/evaluate.js";
+export { pickPlans, type PickedPlan } from "./engine/select.js";
+export { buildFacts } from "./engine/facts.js";
+export type { TravelProvider, FlightSearch, StaySearch } from "./providers/types.js";
+export { MockProvider } from "./providers/mock.js";
+export { DuffelProvider } from "./providers/duffel.js";
+export type { PlanWriter, PlanText } from "./writer/types.js";
+export { TemplateWriter, templateText } from "./writer/template.js";
+export { ClaudeWriter, createClaudeWriter, parsePlanTexts } from "./writer/claude.js";
+export { checkPlanText } from "./writer/checker.js";
+export { sampleTrip } from "./sample.js";

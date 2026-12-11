@@ -1,0 +1,19 @@
+{
+  "name": "@tragent/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@tragent/agent": "workspace:*",
+    "@tragent/shared": "workspace:*",
+    "hono": "^5.0.1",
+    "zod": "^3.25.76"
+  }
+}

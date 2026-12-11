@@ -1,0 +1,19 @@
+{
+  "name": "tragent",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "dev:api": "pnpm --filter @tragent/api dev",
+    "demo": "pnpm --filter @tragent/agent demo"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.15",
+    "turbo": "^2.11.14",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}
