@@ -9,7 +9,7 @@ await build({
   platform: "node",
   target: "node22",
   format: "esm",
-  external: ["hono", "hono/*"],
+  external: ["hono", "hono/*", "pg-native"],
   sourcemap: true,
   logLevel: "info",
   // Bundled CommonJS dependencies may call require(); give them one in ESM.

@@ -1,3 +1,5 @@
+import type { Money } from "./money.js";
+
 export type PlanRole = "value" | "best_fit" | "splurge" | "alternative";
 
 export const ROLE_TEXT: Record<PlanRole, string> = {
@@ -50,6 +52,8 @@ export interface PublicPlan {
   why: string;
   tradeoff: string;
   writtenBy: "model" | "template";
+  /** Average flights + stay per person, in minor units (the number behind facts.perPerson). */
+  perPerson: Money;
   links: {
     stay?: string;
     flights: Record<string, string | undefined>;

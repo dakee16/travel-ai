@@ -55,6 +55,8 @@ export type Traveler = Member & { constraints: Constraints };
 
 export const tripSchema = z.object({
   id: z.string(),
+  /** Short code in the shareable trip link, e.g. tragent.app/t/k7m2qx9wpd. */
+  code: z.string().optional(),
   title: z.string().min(1),
   kind: z.enum(["friends", "offsite"]).default("friends"),
   currency: z.string().length(3).default("USD"),

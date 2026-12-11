@@ -13,11 +13,15 @@
   "dependencies": {
     "@hono/node-server": "^2.1.11",
     "@tragent/agent": "workspace:*",
+    "@tragent/db": "workspace:*",
     "@tragent/shared": "workspace:*",
     "hono": "^5.0.1",
+    "pg": "^8.23.1",
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@types/pg": "^8.23.1",
     "esbuild": "^0.28.2"
   }
 }

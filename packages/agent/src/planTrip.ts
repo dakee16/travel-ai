@@ -130,6 +130,7 @@ export async function planTrip(trip: Trip, deps: PlanTripDeps): Promise<PlanTrip
       why: texts[i]!.text.why,
       tradeoff: texts[i]!.text.tradeoff,
       writtenBy: texts[i]!.writtenBy,
+      perPerson: { amount: pick.evaluation.perPersonAvg, currency: trip.currency },
       links: {
         stay: c.stay.bookingUrl,
         flights: Object.fromEntries(Object.entries(c.flightsByOrigin).map(([o, f]) => [o, f.bookingUrl])),

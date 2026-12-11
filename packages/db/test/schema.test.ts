@@ -1,23 +1,6 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { PGlite } from "@electric-sql/pglite";
-import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
+import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-
-const migrationsDir = fileURLToPath(new URL("../../../supabase/migrations/", import.meta.url));
-
-// The bits of Supabase the migration relies on: auth.users, auth.uid() and
-// the "authenticated" role that requests run as.
-const SUPABASE_STUBS = `
-  create schema auth;
-  create table auth.users (id uuid primary key);
-  create function auth.uid() returns uuid language sql stable as $$
-    select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
-  $$;
-  create role authenticated;
-  grant usage on schema auth to authenticated;
-  grant execute on function auth.uid() to authenticated;
-`;
+import { createTestDb } from "../src/testing.js";
 
 const ALEX = "00000000-0000-0000-0000-00000000000a";
 const MAYA = "00000000-0000-0000-0000-00000000000b";
@@ -35,13 +18,7 @@ async function as<T>(userId: string, sql: string, params: unknown[] = []) {
 }
 
 beforeAll(async () => {
-  db = await PGlite.create({ extensions: { pgcrypto } });
-  await db.exec(SUPABASE_STUBS);
-  for (const file of readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort()) {
-    await db.exec(readFileSync(migrationsDir + file, "utf8"));
-  }
-  await db.exec(`grant usage on schema public to authenticated;
-    grant select, insert, update, delete on all tables in schema public to authenticated;`);
+  db = await createTestDb();
 
   // Seed as the service role (bypasses RLS), like the API does.
   await db.exec(`
@@ -61,11 +38,11 @@ beforeAll(async () => {
 });
 
 describe("Supabase migration", () => {
-  it("creates all 18 tables", async () => {
+  it("creates all 20 tables", async () => {
     const { rows } = await db.query<{ n: number }>(
       `select count(*)::int as n from information_schema.tables where table_schema = 'public'`,
     );
-    expect(rows[0]!.n).toBe(18);
+    expect(rows[0]!.n).toBe(20);
   });
 
   it("turns on row-level security for every table", async () => {
@@ -100,6 +77,11 @@ describe("privacy rules", () => {
     expect(alexSees.map((r) => Number(r.budget_minor))).toEqual([120000]);
     const mayaSees = await as<{ budget_minor: string }>(MAYA, `select budget_minor from public.member_constraints`);
     expect(mayaSees.map((r) => Number(r.budget_minor))).toEqual([150000]);
+  });
+
+  it("never lets the app read guest token hashes, even your own", async () => {
+    await db.exec(`insert into public.member_tokens values ('aaaaaaaa-0000-0000-0000-000000000001', 'hash', now())`);
+    expect(await as(ALEX, `select * from public.member_tokens`)).toEqual([]);
   });
 
   it("stops anyone from editing someone else's budget", async () => {

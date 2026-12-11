@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import { DESTINATIONS, HOME_AIRPORTS } from "../lib/destinations";
+import { addDays, ago, dollars, initials } from "../lib/format";
+
+describe("formatting", () => {
+  it("shows whole dollars from cents", () => {
+    expect(dollars(120000)).toBe("$1,200");
+    expect(dollars(64333)).toBe("$643");
+  });
+
+  it("makes initials for avatars", () => {
+    expect(initials("Maya")).toBe("M");
+    expect(initials("Priya Shah")).toBe("PS");
+    expect(initials("  ")).toBe("?");
+  });
+
+  it("says how long ago prices were checked", () => {
+    const now = Date.parse("2026-12-10T12:00:00Z");
+    expect(ago("2026-12-10T11:59:50Z", now)).toBe("just now");
+    expect(ago("2026-12-10T11:48:00Z", now)).toBe("12 minutes ago");
+    expect(ago("2026-12-10T09:00:00Z", now)).toBe("3 hours ago");
+  });
+
+  it("adds days across month ends", () => {
+    expect(addDays("2027-01-28", 4)).toBe("2027-02-01");
+  });
+});
+
+describe("destination list", () => {
+  it("uses valid airport codes and coordinates", () => {
+    for (const d of DESTINATIONS) {
+      expect(d.airport).toMatch(/^[A-Z]{3}$/);
+      expect(Math.abs(d.latitude)).toBeLessThanOrEqual(90);
+      expect(Math.abs(d.longitude)).toBeLessThanOrEqual(180);
+    }
+    expect(new Set(DESTINATIONS.map((d) => d.name)).size).toBe(DESTINATIONS.length);
+    expect(HOME_AIRPORTS.every((a) => /^[A-Z]{3}$/.test(a.code))).toBe(true);
+  });
+});
