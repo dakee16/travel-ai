@@ -8,6 +8,7 @@ import { clearSession, loadSession, saveSession, type Session } from "@/lib/sess
 import { priceNote } from "@/lib/sources";
 import { AnswersForm } from "./AnswersForm";
 import { BookingCard } from "./BookingCard";
+import { ExpensesPanel } from "./ExpensesPanel";
 import { Members } from "./Members";
 import { PlanCard } from "./PlanCard";
 import { ShareCard } from "./ShareCard";
@@ -33,6 +34,19 @@ export function TripPage({ code }: { code: string }) {
   const [planning, setPlanning] = useState(false);
   const [voting, setVoting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<"trip" | "expenses">("trip");
+
+  // #expenses in the address opens the Expenses tab (and survives a reload).
+  useEffect(() => {
+    const follow = () => setTab(window.location.hash === "#expenses" ? "expenses" : "trip");
+    follow();
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
+  const switchTab = (next: "trip" | "expenses") => {
+    setTab(next);
+    window.history.replaceState(null, "", next === "expenses" ? "#expenses" : window.location.pathname);
+  };
 
   const refresh = useCallback(
     async (s: Session | null = session) => {
@@ -303,6 +317,22 @@ export function TripPage({ code }: { code: string }) {
           <Members trip={trip} />
         </section>
 
+        {me && session && (
+          <div className="tabs glass thick" role="tablist" aria-label="Trip sections">
+            <button type="button" role="tab" aria-selected={tab === "trip"} className="tab" onClick={() => switchTab("trip")}>
+              Trip
+            </button>
+            <button type="button" role="tab" aria-selected={tab === "expenses"} className="tab" onClick={() => switchTab("expenses")}>
+              Expenses
+            </button>
+          </div>
+        )}
+
+        {me && session && tab === "expenses" ? (
+          <ExpensesPanel trip={trip} token={session.token} meId={me.id} />
+        ) : (
+          <>
+
         {plans ? (
           <>
             {booking?.chosen && (
@@ -328,6 +358,8 @@ export function TripPage({ code }: { code: string }) {
             {organizerSection}
             {errorNotice}
             {waitingNotice}
+          </>
+        )}
           </>
         )}
       </div>

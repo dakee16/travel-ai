@@ -56,3 +56,25 @@ describe("price note", () => {
     expect(priceNote({ flights: ["duffel"], stays: ["duffel"] }, "duffel")).toBeNull();
   });
 });
+
+import { centsToDecimal, parseAmount } from "../lib/format";
+
+describe("amounts people type", () => {
+  it("accepts the usual ways of writing money", () => {
+    expect(parseAmount("240")).toBe("240.00");
+    expect(parseAmount("$1,860.5")).toBe("1860.50");
+    expect(parseAmount(" 12.99 ")).toBe("12.99");
+  });
+
+  it("rejects things that aren't amounts", () => {
+    expect(parseAmount("")).toBeNull();
+    expect(parseAmount("12.999")).toBeNull();
+    expect(parseAmount("ten")).toBeNull();
+    expect(parseAmount("-5")).toBeNull();
+  });
+
+  it("turns cents back into an amount", () => {
+    expect(centsToDecimal(31000)).toBe("310.00");
+    expect(centsToDecimal(5)).toBe("0.05");
+  });
+});

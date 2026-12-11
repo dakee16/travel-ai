@@ -568,3 +568,54 @@ a.btn.booking {
 .facts li.row {
   gap: 12px;
 }
+
+/* Trip / Expenses tabs */
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+}
+.tab {
+  height: 40px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tab[aria-selected="true"] {
+  background: var(--text);
+  color: var(--bg);
+}
+
+/* Expenses */
+.expense-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.expense-row .field {
+  min-width: 140px;
+}
+.history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.history li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 0;
+  border-top: 1px solid var(--glass-border);
+}
+.history li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}

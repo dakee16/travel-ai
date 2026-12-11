@@ -31,3 +31,31 @@ export function addDays(day: string, days: number) {
   const [y, m, d] = day.split("-").map(Number) as [number, number, number];
   return isoDay(new Date(y, m - 1, d + days));
 }
+
+/** "1,860.5" or "$1,860.50" → "1860.50"; null when it isn't an amount. */
+export function parseAmount(input: string): string | null {
+  const cleaned = input.replace(/[$,\s]/g, "");
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
+  return Number(cleaned).toFixed(2);
+}
+
+/** Cents → "310.00", for sending amounts back to the API. */
+export function centsToDecimal(cents: number) {
+  return (cents / 100).toFixed(2);
+}
+
+/** "Dec 11" from an ISO time. */
+export function shortDate(isoTime: string) {
+  return new Date(isoTime).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+/** "$12.50", or "$12" when there are no cents. */
+export function exactMoney(minor: number, currency = "USD") {
+  const whole = minor % 100 === 0;
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency,
+    minimumFractionDigits: whole ? 0 : 2,
+    maximumFractionDigits: whole ? 0 : 2,
+  }).format(minor / 100);
+}

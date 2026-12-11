@@ -63,6 +63,42 @@ export type BookingView =
       mine: { flight: FlightToBook | null; flightBooked: boolean; isStayBooker: boolean; stayBooked: boolean } | null;
     };
 
+export interface Person {
+  id: string;
+  name: string;
+}
+
+export interface ExpensesView {
+  expenses: {
+    id: string;
+    description: string;
+    amount: { amount: number; currency: string };
+    formatted: string;
+    payer: Person;
+    addedBy: Person | null;
+    shares: { memberId: string; name: string; formatted: string }[];
+    createdAt: string;
+    canDelete: boolean;
+  }[];
+  payments: { id: string; from: Person; to: Person; formatted: string; createdAt: string; canDelete: boolean }[];
+}
+
+export interface BalancesView {
+  total: { amount: number; currency: string };
+  totalFormatted: string;
+  me: { amount: number; formatted: string; owes: boolean; even: boolean };
+  balances: { memberId: string; name: string; amount: number; formatted: string; owes: boolean }[];
+  transfers: {
+    from: string;
+    to: string;
+    fromName: string;
+    toName: string;
+    amount: { amount: number; currency: string };
+    formatted: string;
+    involvesMe: boolean;
+  }[];
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -124,6 +160,16 @@ export const api = {
   booking: (code: string, token?: string) => request<BookingView>(`/trips/${encodeURIComponent(code)}/booking`, { token }),
   setBooked: (code: string, token: string, kind: "flight" | "stay", booked: boolean) =>
     request<BookingView>(`/trips/${encodeURIComponent(code)}/me/booked/${kind}`, { method: "PUT", token, body: { booked } }),
+  expenses: (code: string, token: string) => request<ExpensesView>(`/trips/${encodeURIComponent(code)}/expenses`, { token }),
+  balances: (code: string, token: string) => request<BalancesView>(`/trips/${encodeURIComponent(code)}/balances`, { token }),
+  addExpense: (code: string, token: string, body: { description: string; amount: string; payerId: string; splitAmong: string[] }) =>
+    request<{ id: string }>(`/trips/${encodeURIComponent(code)}/expenses`, { method: "POST", token, body }),
+  deleteExpense: (code: string, token: string, id: string) =>
+    request<void>(`/trips/${encodeURIComponent(code)}/expenses/${encodeURIComponent(id)}`, { method: "DELETE", token }),
+  addPayment: (code: string, token: string, toMemberId: string, amount: string) =>
+    request<{ id: string }>(`/trips/${encodeURIComponent(code)}/payments`, { method: "POST", token, body: { toMemberId, amount } }),
+  deletePayment: (code: string, token: string, id: string) =>
+    request<void>(`/trips/${encodeURIComponent(code)}/payments/${encodeURIComponent(id)}`, { method: "DELETE", token }),
   vote: (code: string, token: string, planId: string) =>
     request<Votes>(`/trips/${encodeURIComponent(code)}/me/vote`, { method: "PUT", token, body: { planId } }),
 };
