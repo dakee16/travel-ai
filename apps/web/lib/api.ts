@@ -1,4 +1,5 @@
 import type { Constraints, PublicPlan } from "@tragent/shared";
+import type { Sources } from "./sources";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8787").replace(/\/+$/, "");
 
@@ -34,6 +35,8 @@ export interface PlansResult {
   plans: PublicPlan[];
   warnings: string[];
   provider: string;
+  /** Where the prices came from; missing on rounds made before it existed. */
+  sources?: Sources;
   votes: Votes;
 }
 

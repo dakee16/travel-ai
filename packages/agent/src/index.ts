@@ -7,6 +7,7 @@ export { buildFacts } from "./engine/facts.js";
 export type { TravelProvider, FlightSearch, StaySearch } from "./providers/types.js";
 export { MockProvider } from "./providers/mock.js";
 export { DuffelProvider } from "./providers/duffel.js";
+export { FallbackProvider } from "./providers/fallback.js";
 export type { PlanWriter, PlanText } from "./writer/types.js";
 export { TemplateWriter, templateText } from "./writer/template.js";
 export { ClaudeWriter, createClaudeWriter, parsePlanTexts } from "./writer/claude.js";

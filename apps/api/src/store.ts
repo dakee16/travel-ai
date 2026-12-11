@@ -1,6 +1,8 @@
 import type { PlanTripResult } from "@tragent/agent";
 import type { Constraints, Member, Money, Share, Trip } from "@tragent/shared";
 
+const DAY_SECONDS = 86400;
+
 export interface StoredExpense {
   id: string;
   tripId: string;
@@ -33,6 +35,11 @@ export interface Store {
   getVotes(tripId: string): Promise<Record<string, string>>;
   addExpense(expense: StoredExpense): Promise<void>;
   listExpenses(tripId: string): Promise<StoredExpense[]>;
+  /**
+   * Counts one hit for `key` in the current fixed window of `windowSeconds`.
+   * Returns the hit count so far in this window and seconds until it resets.
+   */
+  hit(key: string, windowSeconds: number): Promise<{ hits: number; resetIn: number }>;
 }
 
 export class MemoryStore implements Store {
@@ -43,6 +50,9 @@ export class MemoryStore implements Store {
   private plans = new Map<string, PlanTripResult>();
   private votes = new Map<string, Map<string, string>>();
   private expenses = new Map<string, StoredExpense[]>();
+  private counters = new Map<string, number>();
+
+  constructor(private readonly now: () => number = Date.now) {}
 
   async createTrip(trip: Trip, organizerTokenHash: string) {
     this.trips.set(trip.id, structuredClone(trip));
@@ -98,6 +108,22 @@ export class MemoryStore implements Store {
 
   async listExpenses(tripId: string) {
     return structuredClone(this.expenses.get(tripId) ?? []);
+  }
+
+  async hit(key: string, windowSeconds: number) {
+    const nowSec = this.now() / 1000;
+    const windowStart = Math.floor(nowSec / windowSeconds) * windowSeconds;
+    const k = `${key}@${windowStart}`;
+    const hits = (this.counters.get(k) ?? 0) + 1;
+    this.counters.set(k, hits);
+    if (this.counters.size > 10_000) {
+      // Drop counters from finished windows.
+      for (const existing of this.counters.keys()) {
+        const start = Number(existing.slice(existing.lastIndexOf("@") + 1));
+        if (start + DAY_SECONDS < nowSec) this.counters.delete(existing);
+      }
+    }
+    return { hits, resetIn: Math.ceil(windowStart + windowSeconds - nowSec) };
   }
 
   private mustGet(tripId: string) {

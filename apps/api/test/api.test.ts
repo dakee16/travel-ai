@@ -5,6 +5,12 @@ import { createTestDb } from "@tragent/db/testing";
 import { PostgresStore, type Db } from "../src/pgStore.js";
 import { createApp } from "../src/routes.js";
 import { MemoryStore, type Store } from "../src/store.js";
+import { DEFAULT_LIMITS, type Limits } from "../src/limits.js";
+
+/** These tests are about behaviour, not limits (limits.test.ts covers those). */
+const NO_LIMITS = Object.fromEntries(
+  Object.entries(DEFAULT_LIMITS).map(([k, r]) => [k, { ...r, limit: 1_000_000 }]),
+) as Limits;
 
 function pgliteDb(db: PGlite | Transaction): Db {
   return {
@@ -50,7 +56,7 @@ describe.each(stores)("Tragent API (%s store)", (_label, makeStore) => {
     mustHaves: f.mustHaves,
   });
 
-  async function setUpTrip(app: App = createApp({ store: makeStore(), provider: new MockProvider() })) {
+  async function setUpTrip(app: App = createApp({ store: makeStore(), provider: new MockProvider(), limits: NO_LIMITS })) {
     const created = await call(app, "POST", "/trips", {
       body: {
         title: "Cancún with the crew",
@@ -184,7 +190,7 @@ describe.each(stores)("Tragent API (%s store)", (_label, makeStore) => {
   });
 
   it("explains when there is nothing to plan yet", async () => {
-    const app = createApp({ store: makeStore(), provider: new MockProvider() });
+    const app = createApp({ store: makeStore(), provider: new MockProvider(), limits: NO_LIMITS });
     const created = await call(app, "POST", "/trips", {
       body: {
         title: "Empty",

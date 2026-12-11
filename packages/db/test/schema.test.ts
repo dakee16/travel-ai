@@ -38,11 +38,11 @@ beforeAll(async () => {
 });
 
 describe("Supabase migration", () => {
-  it("creates all 20 tables", async () => {
+  it("creates all 21 tables", async () => {
     const { rows } = await db.query<{ n: number }>(
       `select count(*)::int as n from information_schema.tables where table_schema = 'public'`,
     );
-    expect(rows[0]!.n).toBe(20);
+    expect(rows[0]!.n).toBe(21);
   });
 
   it("turns on row-level security for every table", async () => {

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, type Me, type PlansResult, type PublicTrip } from "@/lib/api";
 import { ago, dollars } from "@/lib/format";
 import { clearSession, loadSession, saveSession, type Session } from "@/lib/session";
+import { priceNote } from "@/lib/sources";
 import { AnswersForm } from "./AnswersForm";
 import { Members } from "./Members";
 import { PlanCard } from "./PlanCard";
@@ -234,9 +235,7 @@ export function TripPage({ code }: { code: string }) {
                 {plans.votes.total} of {trip.members.length} have voted
               </p>
             </div>
-            {plans.provider === "sample" && (
-              <p className="notice warn">Sample prices for now. Live flight and stay prices switch on once the fare search is connected.</p>
-            )}
+            {priceNote(plans.sources, plans.provider) && <p className="notice warn">{priceNote(plans.sources, plans.provider)}</p>}
             {plans.cannotMake.length > 0 && (
               <p className="notice warn">{plans.cannotMake.join(", ")} can't make these dates.</p>
             )}

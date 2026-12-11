@@ -37,3 +37,22 @@ describe("destination list", () => {
     expect(HOME_AIRPORTS.every((a) => /^[A-Z]{3}$/.test(a.code))).toBe(true);
   });
 });
+
+import { priceNote } from "../lib/sources";
+
+describe("price note", () => {
+  it("says when everything is sample data", () => {
+    expect(priceNote({ flights: ["sample"], stays: ["sample"] }, "sample")).toMatch(/^Sample prices for now/);
+    expect(priceNote(undefined, "sample")).toMatch(/^Sample prices for now/);
+  });
+
+  it("names test fares and sample stays", () => {
+    expect(priceNote({ flights: ["duffel_test"], stays: ["sample"] }, "duffel_test")).toBe(
+      "Flights come from Duffel's test airline, so they aren't real fares, and stay prices are samples.",
+    );
+  });
+
+  it("stays quiet when every price is live", () => {
+    expect(priceNote({ flights: ["duffel"], stays: ["duffel"] }, "duffel")).toBeNull();
+  });
+});

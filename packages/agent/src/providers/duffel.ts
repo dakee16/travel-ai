@@ -70,12 +70,15 @@ function amenityTags(types: string[]): string[] {
  * before trusting the field mapping.
  */
 export class DuffelProvider implements TravelProvider {
-  readonly name = "duffel";
+  /** "duffel_test" for duffel_test_ tokens (Duffel Airways, test hotels), "duffel" for live. */
+  readonly name: string;
 
   constructor(
     private readonly token: string,
     private readonly fetchImpl: typeof fetch = fetch,
-  ) {}
+  ) {
+    this.name = token.startsWith("duffel_test_") ? "duffel_test" : "duffel";
+  }
 
   private async post<T>(path: string, data: unknown): Promise<T> {
     const res = await this.fetchImpl(`${DUFFEL_API}${path}`, {

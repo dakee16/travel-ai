@@ -26,10 +26,11 @@ Two Vercel projects from this repo.
 **API** (`apps/api`, preset Hono). Leave Build and Output Settings alone: `apps/api/vercel.json` runs `pnpm run build`, which type-checks and bundles the API into `dist/index.js`. Environment variables:
 
 - `DATABASE_URL`: Supabase **Transaction pooler** connection string. Without it, trips live in memory and vanish when Vercel restarts the function.
-- `ANTHROPIC_API_KEY`, `DUFFEL_ACCESS_TOKEN`: optional, for real plans.
+- `ANTHROPIC_API_KEY`, `DUFFEL_ACCESS_TOKEN`: optional, for real plans. A `duffel_test_` token gives Duffel's test airline (not real fares); a live token needs Duffel's "Go live" verification.
+- `TRAGENT_MAX_PLAN_RUNS_PER_DAY`: optional, default 200. Caps planner runs across everyone per day, which caps Claude and Duffel spend.
 - `ALLOWED_ORIGINS`: the website's address, e.g. `https://tragent.vercel.app`, so only it can call the API from a browser.
 
-`/health` shows which store, fare source and writer are active.
+`/health` shows which store, fare source and writer are active. When Duffel errors or finds nothing (its test mode has no hotels near real places), the planner uses sample data for that part, and the plans page says which prices are samples.
 
 **Website** (`apps/web`, preset Next.js). One environment variable: `NEXT_PUBLIC_API_URL` = the API's address, e.g. `https://travel-ai-xxxx.vercel.app`. It is built into the site, so redeploy after changing it.
 
@@ -55,7 +56,7 @@ Why the API is bundled: Vercel's own TypeScript check doesn't follow pnpm's syml
 | `packages/agent/src/providers` | `MockProvider` (sample data) and `DuffelProvider` (real flights and stays). |
 | `packages/shared` | Money in whole cents, dates, trip/member schemas, expense splitting and "fewest payments" settling. |
 | `packages/db` | Migration runner (`pnpm db:migrate`), connection settings, and an in-process Postgres for tests. |
-| `supabase/migrations` | The database: 20 tables with row-level security. |
+| `supabase/migrations` | The database: 21 tables with row-level security. |
 | `packages/ui` | Design tokens: colours, glass, radius, type. |
 
 ## Rules the code enforces
@@ -65,6 +66,21 @@ Why the API is bundled: Vercel's own TypeScript check doesn't follow pnpm's syml
 - **Code does the maths, the model does the words.** Every price comes from the provider and our own arithmetic.
 - **Money is exact.** Whole cents, remainders shared out fairly, balances always add to zero.
 - **No holding money.** Expenses produce "who pays whom"; Tragent never touches funds.
+
+## Limits
+
+Counted per network (IP), per person or per trip in fixed windows, stored in Postgres (`rate_limits`) or memory. Over a limit, the API answers 429 with a `Retry-After` header and a message like "Try again in 12 minutes."
+
+| Action | Limit |
+|---|---|
+| Start a trip | 10 per hour, 30 per day per network |
+| Join a trip | 30 per hour per network, 40 per hour per trip |
+| Save answers | 30 per hour per person |
+| Vote | 60 per hour per person |
+| Add an expense | 60 per hour per person |
+| Get plans | 5 per hour and 15 per day per trip, 20 per day per network, 200 per day in total |
+
+Change them in `apps/api/src/limits.ts`. Reading a trip or its plans isn't limited.
 
 ## API
 
@@ -85,8 +101,7 @@ Why the API is bundled: Vercel's own TypeScript check doesn't follow pnpm's syml
 
 ## Not yet
 
-- Rate limiting (Upstash). Until then, anyone can create trips and run the planner on them, which costs Claude and Duffel calls.
 - Accounts (Supabase phone sign-in). Today your place in a trip lives in one browser.
 - Search any destination (Google Places). The site offers a starter list of 26.
 - WhatsApp, the Expo app, tracking, calls and voice (Phases 1–4).
-- `DuffelProvider` is written to Duffel's v2 API but hasn't been run against a live key yet.
+- `DuffelProvider` is written to Duffel's v2 API and tested against recorded responses, not yet against a real token.

@@ -1,4 +1,4 @@
-import { DuffelProvider, MockProvider, TemplateWriter, createClaudeWriter } from "@tragent/agent";
+import { DuffelProvider, FallbackProvider, MockProvider, TemplateWriter, createClaudeWriter } from "@tragent/agent";
 import { poolDb } from "./db.js";
 import { PostgresStore } from "./pgStore.js";
 import { MemoryStore, type Store } from "./store.js";
@@ -7,7 +7,8 @@ import { MemoryStore, type Store } from "./store.js";
 export function servicesFromEnv() {
   const token = process.env.DUFFEL_ACCESS_TOKEN;
   return {
-    provider: token ? new DuffelProvider(token) : new MockProvider(),
+    // Sample data steps in when Duffel errors or finds nothing (e.g. stays in test mode).
+    provider: token ? new FallbackProvider(new DuffelProvider(token), new MockProvider()) : new MockProvider(),
     writer: createClaudeWriter() ?? new TemplateWriter(),
   };
 }

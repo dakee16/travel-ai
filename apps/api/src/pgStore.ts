@@ -9,6 +9,15 @@ export interface Db {
   transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T>;
 }
 
+/** Same as supabase/migrations/0003_rate_limits.sql, run if that migration hasn't been. */
+const RATE_LIMITS_DDL = [
+  `create table if not exists public.rate_limits (
+     key text not null, window_start timestamptz not null, hits int not null default 1,
+     primary key (key, window_start))`,
+  `alter table public.rate_limits enable row level security`,
+  `create index if not exists rate_limits_window_start_idx on public.rate_limits (window_start)`,
+];
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface TripRow {
@@ -143,7 +152,7 @@ export class PostgresStore implements Store {
           tripId,
           round,
           result.dateOption.id,
-          JSON.stringify({ dateOption: result.dateOption, dates: result.dates, cannotMake: result.cannotMake, warnings: result.warnings, provider: result.provider }),
+          JSON.stringify({ dateOption: result.dateOption, dates: result.dates, cannotMake: result.cannotMake, warnings: result.warnings, provider: result.provider, sources: result.sources }),
         ],
       );
       for (const p of result.plans) {
@@ -246,6 +255,32 @@ export class PostgresStore implements Store {
         createdAt: iso(r.created_at),
       };
     });
+  }
+
+  async hit(key: string, windowSeconds: number): Promise<{ hits: number; resetIn: number }> {
+    try {
+      return await this.countHit(key, windowSeconds);
+    } catch (err) {
+      // Table not there yet (migration 0003 not run): create it, then count.
+      if ((err as { code?: string }).code !== "42P01") throw err;
+      for (const statement of RATE_LIMITS_DDL) await this.db.query(statement);
+      return this.countHit(key, windowSeconds);
+    }
+  }
+
+  private async countHit(key: string, windowSeconds: number) {
+    const { rows } = await this.db.query<{ hits: number; reset_in: number }>(
+      `insert into rate_limits (key, window_start, hits)
+       values ($1, to_timestamp(floor(extract(epoch from now()) / $2) * $2), 1)
+       on conflict (key, window_start) do update set hits = rate_limits.hits + 1
+       returning hits, ceil(extract(epoch from window_start) + $2 - extract(epoch from now()))::int as reset_in`,
+      [key, windowSeconds],
+    );
+    // Now and then, clear out windows that ended more than a day ago.
+    if (Math.random() < 0.01) {
+      await this.db.query(`delete from rate_limits where window_start < now() - interval '2 days'`);
+    }
+    return { hits: Number(rows[0]!.hits), resetIn: Number(rows[0]!.reset_in) };
   }
 
   private async insertMember(tx: Db, tripId: string, member: Member, tokenHash: string) {

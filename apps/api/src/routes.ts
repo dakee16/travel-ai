@@ -18,12 +18,21 @@ import {
   tripSchema,
 } from "@tragent/shared";
 import { newMemberToken, newTripCode, parseToken, secretMatches } from "./auth.js";
+import { DEFAULT_LIMITS, type Limits, type Rule, waitText } from "./limits.js";
 import type { Store } from "./store.js";
 
 class NotFound extends Error {}
 class Unprocessable extends Error {}
 class Unauthorized extends Error {}
 class Forbidden extends Error {}
+class RateLimited extends Error {
+  constructor(
+    message: string,
+    readonly retryAfter: number,
+  ) {
+    super(message);
+  }
+}
 
 const MAX_MEMBERS = 30;
 
@@ -77,21 +86,37 @@ export interface AppDeps {
   store: Store;
   provider: TravelProvider;
   writer?: PlanWriter;
+  limits?: Limits;
 }
 
-export function createApp({ store, provider, writer }: AppDeps) {
+/** The caller's network address. Vercel sets x-real-ip and overwrites x-forwarded-for, so neither can be faked. */
+function ipOf(c: Context) {
+  return c.req.header("x-real-ip") ?? c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+}
+
+export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS }: AppDeps) {
   const app = new Hono();
 
   app.onError((err, c) => {
     if (err instanceof z.ZodError) return c.json({ error: "invalid_request", message: err.issues[0]?.message, issues: err.issues }, 400);
     if (err instanceof Unauthorized) return c.json({ error: "unauthorized", message: err.message }, 401);
     if (err instanceof Forbidden) return c.json({ error: "forbidden", message: err.message }, 403);
+    if (err instanceof RateLimited) {
+      c.header("Retry-After", String(err.retryAfter));
+      return c.json({ error: "rate_limited", message: err.message, retryAfter: err.retryAfter }, 429);
+    }
     if (err instanceof NotFound) return c.json({ error: "not_found", message: err.message }, 404);
     if (err instanceof Unprocessable) return c.json({ error: "unprocessable", message: err.message }, 422);
     if (err instanceof PlanningError) return c.json({ error: "cannot_plan", message: err.message }, 422);
     console.error(err);
     return c.json({ error: "server_error", message: "Something went wrong on our side." }, 500);
   });
+
+  /** Counts a hit; over the limit → 429 with a wait time people can read. */
+  const enforce = async (key: string, rule: Rule, message: string) => {
+    const { hits, resetIn } = await store.hit(key, rule.window);
+    if (hits > rule.limit) throw new RateLimited(`${message} Try again in ${waitText(resetIn)}.`, resetIn);
+  };
 
   const loadTrip = async (ref: string) => {
     const trip = await store.getTrip(ref);
@@ -118,6 +143,9 @@ export function createApp({ store, provider, writer }: AppDeps) {
   // Organizer starts a trip and gets their own token back.
   app.post("/trips", async (c) => {
     const body = createTripBody.parse(await c.req.json());
+    const ip = ipOf(c);
+    await enforce(`trip:ip:${ip}:h`, limits.createTripPerIpHour, "Lots of new trips from this network.");
+    await enforce(`trip:ip:${ip}:d`, limits.createTripPerIpDay, "Lots of new trips from this network today.");
     const organizerId = randomUUID();
     const trip = tripSchema.parse({
       id: randomUUID(),
@@ -140,6 +168,8 @@ export function createApp({ store, provider, writer }: AppDeps) {
   app.post("/trips/:ref/members", async (c) => {
     const trip = await loadTrip(c.req.param("ref"));
     const { name } = joinBody.parse(await c.req.json());
+    await enforce(`join:ip:${ipOf(c)}:h`, limits.joinPerIpHour, "Lots of people joined trips from this network just now.");
+    await enforce(`join:trip:${trip.id}:h`, limits.joinPerTripHour, "Lots of people joined this trip in the last hour.");
     if (trip.members.length >= MAX_MEMBERS) throw new Unprocessable(`Trips are limited to ${MAX_MEMBERS} people for now.`);
     const memberId = randomUUID();
     const { token, hash } = newMemberToken(memberId);
@@ -160,6 +190,7 @@ export function createApp({ store, provider, writer }: AppDeps) {
     const trip = await loadTrip(c.req.param("ref"));
     const me = await requireMember(c, trip);
     const constraints = constraintsSchema.parse(await c.req.json());
+    await enforce(`answers:${me.id}:h`, limits.answersPerMemberHour, "You've updated your answers a lot this hour.");
     const unknown = constraints.dateOptionIds.filter((id) => !trip.dateOptions.some((d) => d.id === id));
     if (unknown.length) throw new Unprocessable(`Unknown date options: ${unknown.join(", ")}`);
     if (constraints.budget.currency !== trip.currency) throw new Unprocessable(`Enter your budget in ${trip.currency}.`);
@@ -172,6 +203,11 @@ export function createApp({ store, provider, writer }: AppDeps) {
     const trip = await loadTrip(c.req.param("ref"));
     const me = await requireMember(c, trip);
     if (me.role !== "organizer") throw new Forbidden("Only the organizer can get new plans.");
+    const again = "You've asked for new plans a lot.";
+    await enforce(`plans:trip:${trip.id}:h`, limits.plansPerTripHour, again);
+    await enforce(`plans:trip:${trip.id}:d`, limits.plansPerTripDay, again);
+    await enforce(`plans:ip:${ipOf(c)}:d`, limits.plansPerIpDay, again);
+    await enforce("plans:all:d", limits.plansGlobalDay, "Tragent has reached today's planning limit.");
     const result = await planTrip(trip, { provider, writer });
     await store.setPlans(trip.id, result);
     return c.json(withVotes(result, {}, me.id), 201);
@@ -189,6 +225,7 @@ export function createApp({ store, provider, writer }: AppDeps) {
     const trip = await loadTrip(c.req.param("ref"));
     const me = await requireMember(c, trip);
     const { planId } = voteBody.parse(await c.req.json());
+    await enforce(`vote:${me.id}:h`, limits.votesPerMemberHour, "Lots of vote changes this hour.");
     const result = await store.getPlans(trip.id);
     if (!result?.plans.some((p) => p.id === planId)) throw new NotFound("That plan isn't in the latest round.");
     await store.setVote(trip.id, me.id, planId);
@@ -199,6 +236,7 @@ export function createApp({ store, provider, writer }: AppDeps) {
     const trip = await loadTrip(c.req.param("ref"));
     const me = await requireMember(c, trip);
     const body = expenseBody.parse(await c.req.json());
+    await enforce(`expense:${me.id}:h`, limits.expensesPerMemberHour, "Lots of expenses added this hour.");
     const currency = (body.currency ?? trip.currency).toUpperCase();
     if (currency !== trip.currency) {
       throw new Unprocessable(`Currency conversion comes in Phase 2; enter this in ${trip.currency} for now.`);

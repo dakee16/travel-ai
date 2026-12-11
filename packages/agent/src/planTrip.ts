@@ -33,6 +33,8 @@ export interface PlanTripResult {
   /** Plain-language notes for the organizer (who hasn't answered, fallbacks used). */
   warnings: string[];
   provider: string;
+  /** Where the chosen plans' prices came from, e.g. flights ["duffel_test"], stays ["sample"]. */
+  sources: { flights: string[]; stays: string[] };
 }
 
 async function writeSafely(
@@ -146,5 +148,9 @@ export async function planTrip(trip: Trip, deps: PlanTripDeps): Promise<PlanTrip
     plans,
     warnings,
     provider: deps.provider.name,
+    sources: {
+      flights: [...new Set(picks.flatMap((p) => Object.values(p.evaluation.candidate.flightsByOrigin).map((f) => f.provider)))].sort(),
+      stays: [...new Set(picks.map((p) => p.evaluation.candidate.stay.provider))].sort(),
+    },
   };
 }
