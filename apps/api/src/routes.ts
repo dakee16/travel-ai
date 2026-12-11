@@ -91,6 +91,7 @@ export function createApp({ store, provider, writer }: AppDeps) {
     if (unknown.length) throw new Unprocessable(`Unknown date options: ${unknown.join(", ")}`);
   };
 
+  app.get("/", (c) => c.json({ name: "Tragent API", docs: "See README.md for routes", health: "/health" }));
   app.get("/health", (c) => c.json({ ok: true, provider: provider.name, writer: writer?.name ?? "template" }));
 
   // Organizer starts a trip.

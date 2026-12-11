@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MockProvider } from "@tragent/agent";
-import { createApp } from "../src/app.js";
+import { createApp } from "../src/routes.js";
 import { MemoryStore } from "../src/store.js";
 
 const json = (body: unknown) => ({

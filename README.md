@@ -18,6 +18,21 @@ pnpm dev:api       # API on http://localhost:8787
 
 To use real data, copy `.env.example` to `.env` and fill in `DUFFEL_ACCESS_TOKEN` and/or `ANTHROPIC_API_KEY`. Without them, the demo and API use built-in sample fares and plain-text explanations.
 
+## Deploy the API to Vercel
+
+New project from this repo, then:
+
+- **Root Directory:** `apps/api`
+- **Application Preset:** Hono
+- **Build and Output Settings:** leave as they are. `apps/api/vercel.json` runs `pnpm run build`, which type-checks and bundles the API into `dist/index.js`.
+- **Environment Variables:** none needed to start (sample data). Add `ANTHROPIC_API_KEY` and `DUFFEL_ACCESS_TOKEN` for real plans, and `ALLOWED_ORIGINS` once the website has a domain.
+
+Then open `/health` on the deployment URL.
+
+The API keeps trips in memory until the Supabase store is in, so data disappears when Vercel restarts the function. Fine for trying it, not for real users.
+
+Why the bundle: Vercel's own TypeScript check doesn't follow pnpm's symlinks in a monorepo and reports wrong type errors, so we hand it plain JavaScript and do the type check ourselves.
+
 ## What's here
 
 | Path | What it does |
@@ -26,7 +41,7 @@ To use real data, copy `.env.example` to `.env` and fill in `DUFFEL_ACCESS_TOKEN
 | `packages/agent` | The planner. Picks the dates most people can make, searches flights from every home airport and stays that sleep the group, builds candidate combos, scores them against each person's private budget and must-haves, and picks **value / best fit / splurge**. |
 | `packages/agent/src/writer` | Turns plan facts into a short "why" and "trade-off". Claude writes it when a key is set; a template otherwise. A checker rejects any price, time or number that isn't in the facts, and falls back to the template. |
 | `packages/agent/src/providers` | `MockProvider` (sample data) and `DuffelProvider` (real flights and stays). |
-| `apps/api` | Hono API: create a trip, join from the link, submit private answers, generate plans, vote, add expenses, see balances. In-memory store for now. |
+| `apps/api` | Hono API (`src/index.ts` is the Vercel entry, `src/routes.ts` the routes): create a trip, join from the link, submit private answers, generate plans, vote, add expenses, see balances. In-memory store for now. |
 | `supabase/migrations` | The full v1 database (18 tables) with row-level security. |
 | `packages/db` | Runs the migration in a real Postgres (PGlite) and tests the privacy rules. |
 | `packages/ui` | Design tokens from the dark liquid-glass screens: colours, glass, radius, type. |

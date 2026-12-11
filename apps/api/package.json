@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
-    "start": "tsx src/server.ts",
+    "dev": "tsx watch scripts/dev-server.ts",
+    "start": "tsx scripts/dev-server.ts",
+    "build": "tsc --noEmit -p . && node build.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p ."
   },
@@ -15,5 +16,8 @@
     "@tragent/shared": "workspace:*",
     "hono": "^5.0.1",
     "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }
