@@ -20,6 +20,8 @@ export interface WaSender {
   send(to: WaTo, message: OutMessage): Promise<void>;
   /** The number people message, digits only, for wa.me links. */
   number(): Promise<string | undefined>;
+  /** Why the last number lookup failed, e.g. "Meta error 190 (HTTP 401)". Never includes the token. */
+  lastError?: string;
 }
 
 export class WaSendError extends Error {
@@ -108,6 +110,7 @@ export interface GraphConfig {
 
 export class GraphSender implements WaSender {
   private cachedNumber: Promise<string | undefined> | undefined;
+  lastError: string | undefined;
 
   constructor(
     private readonly config: GraphConfig,
@@ -134,10 +137,14 @@ export class GraphSender implements WaSender {
         { headers: { Authorization: `Bearer ${this.config.accessToken}` } },
       );
       if (!res.ok) {
-        console.error(`WhatsApp: couldn't look up the business number (${res.status})`);
+        const body = (await res.json().catch(() => ({}))) as { error?: { message?: string; code?: number } };
+        const code = body.error?.code;
+        this.lastError = `${code ? `Meta error ${code}` : "Meta error"} (HTTP ${res.status})`;
+        console.error(`WhatsApp: couldn't look up the business number: ${this.lastError}: ${body.error?.message ?? "no details"}`);
         this.cachedNumber = undefined;
         return undefined;
       }
+      this.lastError = undefined;
       const data = (await res.json()) as { display_phone_number?: string };
       return data.display_phone_number?.replace(/\D/g, "") || undefined;
     })();

@@ -8,7 +8,7 @@ import { PostgresStore, type Db } from "../src/pgStore.js";
 import { createApp } from "../src/routes.js";
 import { webUrlFromEnv } from "../src/services.js";
 import { MemoryStore, type Store } from "../src/store.js";
-import { RecordingSender, graphPayload, type OutMessage } from "../src/whatsapp/client.js";
+import { GraphSender, RecordingSender, graphPayload, type OutMessage } from "../src/whatsapp/client.js";
 import { parseWebhook, signatureValid } from "../src/whatsapp/webhook.js";
 
 function pgliteDb(db: PGlite | Transaction): Db {
@@ -100,6 +100,30 @@ describe("webhook parsing and sending", () => {
       "https://travel-web.vercel.app",
     );
     expect(webUrlFromEnv({})).toBeUndefined();
+  });
+
+  it("says on /health why Meta refused the token, without showing it", async () => {
+    let expired = true;
+    const fakeFetch = (async () =>
+      expired
+        ? new Response(JSON.stringify({ error: { code: 190, message: "Error validating access token: Session has expired" } }), { status: 401 })
+        : new Response(JSON.stringify({ display_phone_number: "+1 555-184-6603" }), { status: 200 })) as unknown as typeof fetch;
+    const sender = new GraphSender({ accessToken: "EAA-secret-token", phoneNumberId: "123", version: "v23.0" }, fakeFetch);
+    const app = createApp({
+      store: new MemoryStore(),
+      provider: new MockProvider(),
+      limits: NO_LIMITS,
+      whatsapp: { sender, appSecret: SECRET, requireSignature: true },
+    });
+
+    const bad = await (await app.request("/health")).json();
+    expect(bad).toMatchObject({ whatsapp: "on", whatsappNumber: "Meta error 190 (HTTP 401)" });
+    expect(JSON.stringify(bad)).not.toContain("EAA-secret-token");
+    expect(await (await app.request("/whatsapp")).json()).toEqual({ available: false });
+
+    expired = false; // a new token was put in
+    expect(await (await app.request("/health")).json()).toMatchObject({ whatsappNumber: "ok" });
+    expect(await (await app.request("/whatsapp")).json()).toEqual({ available: true, number: "15551846603" });
   });
 });
 

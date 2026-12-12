@@ -164,6 +164,8 @@ export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS, wh
   app.get("/", (c) => c.json({ name: "Iko API", docs: "See README.md for routes", health: "/health" }));
   app.get("/health", async (c) => {
     const db = await store.check();
+    // Whether Meta accepts our token: the number lookup is the cheapest call that needs it.
+    const waNumber = whatsapp ? await whatsapp.sender.number().catch(() => undefined) : undefined;
     return c.json({
       ok: db.ok,
       store: store.kind,
@@ -171,6 +173,7 @@ export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS, wh
       provider: provider.name,
       writer: writer?.name ?? "template",
       whatsapp: !whatsapp ? "off" : whatsapp.requireSignature && !whatsapp.appSecret ? "missing WHATSAPP_APP_SECRET" : "on",
+      ...(whatsapp ? { whatsappNumber: waNumber ? "ok" : (whatsapp.sender.lastError ?? "lookup failed") } : {}),
     });
   });
 
