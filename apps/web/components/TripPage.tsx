@@ -1,8 +1,19 @@
 "use client";
 
 import Link from "next/link";
+import { CalendarDays, MapPin, ReceiptText, UsersRound } from "lucide-react";
+import { cover } from "@/lib/destinations";
+import { usePreferences } from "@/lib/preferences";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { api, ApiError, type BookingView, type Me, type PlansResult, type PublicTrip, type WhatsAppInfo } from "@/lib/api";
+import {
+  api,
+  ApiError,
+  type BookingView,
+  type Me,
+  type PlansResult,
+  type PublicTrip,
+  type WhatsAppInfo,
+} from "@/lib/api";
 import { ago, dollars } from "@/lib/format";
 import { clearSession, loadSession, saveSession, type Session } from "@/lib/session";
 import { priceNote } from "@/lib/sources";
@@ -26,6 +37,7 @@ const MUST_HAVE_TEXT: Record<string, string> = {
 
 export function TripPage({ code }: { code: string }) {
   const [trip, setTrip] = useState<PublicTrip | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [missing, setMissing] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [me, setMe] = useState<Me | null>(null);
@@ -58,8 +70,10 @@ export function TripPage({ code }: { code: string }) {
     async (s: Session | null = session) => {
       try {
         setTrip(await api.getTrip(code));
+        setLoadError(false);
       } catch (err) {
         if (err instanceof ApiError && err.status === 404) setMissing(true);
+        else setLoadError(true);
         return;
       }
       if (s) {
@@ -131,7 +145,7 @@ export function TripPage({ code }: { code: string }) {
     setPlanning(true);
     try {
       setPlans(await api.makePlans(code, session.token));
-      document.getElementById("plans")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      document.getElementById("plans")?.scrollIntoView({ block: "start" });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't get plans. Try again.");
     } finally {
@@ -145,8 +159,11 @@ export function TripPage({ code }: { code: string }) {
     try {
       const view = await api.choose(code, session.token, planId);
       setBooking(view.chosen ? view : null);
-      setPlans({ ...plans, choice: view.chosen ? { planId: view.chosen.planId, chosenAt: view.chosen.chosenAt } : null });
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      setPlans({
+        ...plans,
+        choice: view.chosen ? { planId: view.chosen.planId, chosenAt: view.chosen.chosenAt } : null,
+      });
+      window.scrollTo({ top: 0 });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't lock in that plan.");
     }
@@ -190,6 +207,20 @@ export function TripPage({ code }: { code: string }) {
     );
   }
 
+  if (!trip && loadError) {
+    return (
+      <Shell>
+        <section className="glass card stack">
+          <h1>Couldn’t load this trip</h1>
+          <p className="muted">Check your connection and try again.</p>
+          <button className="btn primary" onClick={() => void refresh()}>
+            Try again
+          </button>
+        </section>
+      </Shell>
+    );
+  }
+
   if (!trip) {
     return (
       <Shell>
@@ -207,55 +238,59 @@ export function TripPage({ code }: { code: string }) {
   const tally = plans?.votes.tally ?? {};
   const topVotes = Math.max(0, ...Object.values(tally));
 
-
   const youSection = (
     <>
-      {!session && <JoinCard onJoin={join} whatsappUrl={whatsapp?.number ? joinOnWhatsAppUrl(whatsapp.number, trip) : undefined} />}
+      {!session && (
+        <JoinCard onJoin={join} whatsappUrl={whatsapp?.number ? joinOnWhatsAppUrl(whatsapp.number, trip) : undefined} />
+      )}
 
-        {session && !me && (
-          <section className="glass card row" style={{ justifyContent: "center", minHeight: 100 }}>
-            <span className="spinner muted" aria-label="Loading your details" />
-          </section>
-        )}
+      {session && !me && (
+        <section className="glass card row" style={{ justifyContent: "center", minHeight: 100 }}>
+          <span className="spinner muted" aria-label="Loading your details" />
+        </section>
+      )}
 
-        {showForm && session && (
-          <AnswersForm
-            trip={trip}
-            token={session.token}
-            initial={me.constraints}
-            onCancel={me.constraints ? () => setEditing(false) : undefined}
-            onSaved={() => {
-              setEditing(false);
-              void refresh();
-            }}
-          />
-        )}
+      {showForm && session && (
+        <AnswersForm
+          trip={trip}
+          token={session.token}
+          initial={me.constraints}
+          onCancel={me.constraints ? () => setEditing(false) : undefined}
+          onSaved={() => {
+            setEditing(false);
+            void refresh();
+          }}
+        />
+      )}
 
-        {me?.constraints && !editing && (
-          <section className="glass card stack" style={{ gap: 10 }}>
-            <div className="row spread">
-              <h2 className="done">✓ You're in, {me.name}</h2>
-              <button className="btn secondary small" onClick={() => setEditing(true)}>
-                Edit
-              </button>
-            </div>
-            <ul className="facts">
-              <li>
-                Dates:{" "}
-                {trip.dateOptions
-                  .filter((d) => me.constraints!.dateOptionIds.includes(d.id))
-                  .map((d) => d.label)
-                  .join(", ")}
-              </li>
-              <li>
-                Budget: <span className="money">{dollars(me.constraints.budget.amount, me.constraints.budget.currency)}</span> per
-                person, all in (only you and Iko see this)
-              </li>
-              <li>Flying from {me.constraints.origin}</li>
-              {me.constraints.mustHaves.length > 0 && <li>Must-haves: {me.constraints.mustHaves.map((m) => MUST_HAVE_TEXT[m] ?? m).join(", ")}</li>}
-            </ul>
-          </section>
-        )}
+      {me?.constraints && !editing && (
+        <section className="glass card stack" style={{ gap: 10 }}>
+          <div className="row spread">
+            <h2 className="done">✓ You're in, {me.name}</h2>
+            <button className="btn secondary small" onClick={() => setEditing(true)}>
+              Edit
+            </button>
+          </div>
+          <ul className="facts">
+            <li>
+              Dates:{" "}
+              {trip.dateOptions
+                .filter((d) => me.constraints!.dateOptionIds.includes(d.id))
+                .map((d) => d.label)
+                .join(", ")}
+            </li>
+            <li>
+              Budget:{" "}
+              <span className="money">{dollars(me.constraints.budget.amount, me.constraints.budget.currency)}</span> per
+              person, all in (only you and Iko see this)
+            </li>
+            <li>Flying from {me.constraints.origin}</li>
+            {me.constraints.mustHaves.length > 0 && (
+              <li>Must-haves: {me.constraints.mustHaves.map((m) => MUST_HAVE_TEXT[m] ?? m).join(", ")}</li>
+            )}
+          </ul>
+        </section>
+      )}
     </>
   );
   const whatsappSection = me && session && whatsapp?.available && (
@@ -268,150 +303,157 @@ export function TripPage({ code }: { code: string }) {
     </>
   );
   const organizerSection = isOrganizer && (
-          <section className="glass card stack" style={{ gap: 12 }}>
-            <h2>{plans ? "Need different options?" : "Ready for plans?"}</h2>
-            <p className="muted small">
-              {answered === trip.members.length
-                ? "Everyone has answered."
-                : `${answered} of ${trip.members.length} have answered. Plans cover the people who've answered so far, so waiting for the rest gives better results.`}
-              {plans ? ` Getting new plans starts a fresh vote${plans.choice ? " and unlocks the plan you picked" : ""}.` : ""}
-            </p>
-            <button className="btn primary block" onClick={makePlans} disabled={planning || answered === 0}>
-              {planning ? (
-                <>
-                  <span className="spinner" /> Finding flights and stays…
-                </>
-              ) : plans ? (
-                "Get new plans"
-              ) : (
-                "Get 3 plans"
-              )}
-            </button>
-          </section>
-        );
+    <section className="glass card stack" style={{ gap: 12 }}>
+      <h2>{plans ? "Need different options?" : "Ready for plans?"}</h2>
+      <p className="muted small">
+        {answered === trip.members.length
+          ? "Everyone has answered."
+          : `${answered} of ${trip.members.length} have answered. Plans cover the people who've answered so far, so waiting for the rest gives better results.`}
+        {plans
+          ? ` Getting new plans starts a fresh vote${plans.choice ? " and unlocks the plan you picked" : ""}.`
+          : ""}
+      </p>
+      <button className="btn primary block" onClick={makePlans} disabled={planning || answered === 0}>
+        {planning ? (
+          <>
+            <span className="spinner" /> Finding flights and stays…
+          </>
+        ) : plans ? (
+          "Get new plans"
+        ) : (
+          "Get 3 plans"
+        )}
+      </button>
+    </section>
+  );
   const errorNotice = error && <p className="notice error">{error}</p>;
   const waitingNotice = !plans && me?.constraints && !isOrganizer && (
-          <p className="notice">
-            Thanks! {organizer?.name ?? "The organizer"} gets the plans once more people have answered. This page updates by itself.
-          </p>
-        );
+    <p className="notice">
+      Thanks! {organizer?.name ?? "The organizer"} gets the plans once more people have answered. This page updates by
+      itself.
+    </p>
+  );
   const plansSection = plans && (
-          <section id="plans" className="stack" style={{ gap: 14, scrollMarginTop: 16 }}>
-            <div className="stack" style={{ gap: 6, padding: "8px 2px 0" }}>
-              <h2 style={{ fontSize: 24 }}>{plans.choice ? "All the plans" : `Your ${plans.plans.length} plans`}</h2>
-              <p className="muted">
-                Every plan uses <b style={{ color: "var(--text)" }}>{plans.dates}</b>, the dates that work for the most people.
-              </p>
-              <p className="small muted">
-                {plans.votes.total} of {trip.members.length} have voted
-              </p>
-            </div>
-            {priceNote(plans.sources, plans.provider) && <p className="notice warn">{priceNote(plans.sources, plans.provider)}</p>}
-            {plans.cannotMake.length > 0 && (
-              <p className="notice warn">{plans.cannotMake.join(", ")} can't make these dates.</p>
-            )}
-            {plans.plans.map((p) => (
-              <PlanCard
-                key={p.id}
-                plan={p}
-                votes={tally[p.id] ?? 0}
-                leading={(tally[p.id] ?? 0) === topVotes && topVotes > 0}
-                mine={plans.votes.mine === p.id}
-                canVote={Boolean(me) && !plans.choice}
-                busy={voting}
-                onVote={() => vote(p.id)}
-                chosen={plans.choice?.planId === p.id}
-                canChoose={isOrganizer && !plans.choice}
-                onChoose={() => choose(p.id)}
-              />
-            ))}
-            {!me && !plans.choice && <p className="notice">Join the trip above to vote.</p>}
-            {plans.plans[0] && (
-              <p className="faint small" style={{ textAlign: "center" }}>
-                Prices checked {ago(plans.plans[0].pricesCheckedAt)}. Iko re-checks them before anyone books.
-              </p>
-            )}
-          </section>
-        );
+    <section id="plans" className="stack" style={{ gap: 14, scrollMarginTop: 16 }}>
+      <div className="stack" style={{ gap: 6, padding: "8px 2px 0" }}>
+        <h2 style={{ fontSize: 24 }}>{plans.choice ? "All the plans" : `Your ${plans.plans.length} plans`}</h2>
+        <p className="muted">
+          Every plan uses <b style={{ color: "var(--text)" }}>{plans.dates}</b>, the dates that work for the most
+          people.
+        </p>
+        <p className="small muted">
+          {plans.votes.total} of {trip.members.length} have voted
+        </p>
+      </div>
+      {priceNote(plans.sources, plans.provider) && (
+        <p className="notice warn">{priceNote(plans.sources, plans.provider)}</p>
+      )}
+      {plans.cannotMake.length > 0 && (
+        <p className="notice warn">{plans.cannotMake.join(", ")} can't make these dates.</p>
+      )}
+      <div className="plan-grid">
+        {plans.plans.map((p) => (
+          <PlanCard
+            key={p.id}
+            plan={p}
+            votes={tally[p.id] ?? 0}
+            leading={(tally[p.id] ?? 0) === topVotes && topVotes > 0}
+            mine={plans.votes.mine === p.id}
+            canVote={Boolean(me) && !plans.choice}
+            busy={voting}
+            onVote={() => vote(p.id)}
+            chosen={plans.choice?.planId === p.id}
+            canChoose={isOrganizer && !plans.choice}
+            onChoose={() => choose(p.id)}
+          />
+        ))}
+      </div>
+      {!me && !plans.choice && <p className="notice">Join the trip above to vote.</p>}
+      {plans.plans[0] && (
+        <p className="faint small" style={{ textAlign: "center" }}>
+          Prices checked {ago(plans.plans[0].pricesCheckedAt)}. Iko re-checks them before anyone books.
+        </p>
+      )}
+    </section>
+  );
 
+  const image = cover(trip.destination.name);
   return (
     <Shell>
-      <div className="stack" style={{ gap: 16 }}>
-        <section className="glass card stack" style={{ gap: 14 }}>
-          <span className="eyebrow">{isOrganizer ? "Your trip" : `${organizer?.name ?? "A friend"} invited you to plan`}</span>
-          <h1>{trip.title}</h1>
-          <p className="muted">
-            {trip.destination.name} · {trip.members.length} {trip.members.length === 1 ? "person" : "people"} · organized by{" "}
-            {isOrganizer ? "you" : organizer?.name}
-          </p>
-          <Members trip={trip} />
-        </section>
-
-        {me && session && (
-          <div className="tabs glass thick" role="tablist" aria-label="Trip sections">
-            <button type="button" role="tab" aria-selected={tab === "trip"} className="tab" onClick={() => switchTab("trip")}>
-              Trip
-            </button>
-            <button type="button" role="tab" aria-selected={tab === "expenses"} className="tab" onClick={() => switchTab("expenses")}>
-              Expenses
-            </button>
-          </div>
-        )}
-
-        {me && session && tab === "expenses" ? (
+      <section
+        className="trip-banner stack"
+        style={image ? { backgroundImage: "linear-gradient(90deg,#0b0d12ed,#0b0d1273),url(" + image + ")" } : undefined}
+      >
+        <span className="eyebrow">
+          {isOrganizer ? "Your trip" : (organizer?.name ?? "A friend") + " invited you to plan"}
+        </span>
+        <h1>{trip.title}</h1>
+        <div className="row wrap">
+          <MapPin size={17} />
+          {trip.destination.name} · {trip.destination.airport}
+          <UsersRound size={17} />
+          {trip.members.length} {trip.members.length === 1 ? "person" : "people"}
+        </div>
+      </section>
+      {me && session && (
+        <div className="trip-tabs" aria-label="Trip sections">
+          <button type="button" aria-pressed={tab === "trip"} onClick={() => switchTab("trip")}>
+            <CalendarDays size={18} />
+            Trip
+          </button>
+          <button type="button" aria-pressed={tab === "expenses"} onClick={() => switchTab("expenses")}>
+            <ReceiptText size={18} />
+            Expenses
+          </button>
+        </div>
+      )}
+      {me && session && tab === "expenses" ? (
+        <div className="ledger">
           <ExpensesPanel trip={trip} token={session.token} meId={me.id} />
-        ) : (
-          <>
-
-        {plans ? (
-          <>
-            {booking?.chosen && (
-              <BookingCard
-                booking={booking}
-                destination={trip.destination.airport}
-                joined={Boolean(me)}
-                isOrganizer={isOrganizer}
-                onBooked={markBooked}
-                onUnlock={() => choose(null)}
-              />
-            )}
-            {plansSection}
-            {errorNotice}
-            {youSection}
-            {organizerSection}
-            {shareSection}
-          </>
-        ) : (
-          <>
-            {youSection}
-            {shareSection}
-            {organizerSection}
-            {errorNotice}
-            {waitingNotice}
-          </>
-        )}
-          </>
-        )}
-      </div>
+        </div>
+      ) : (
+        <>
+          {errorNotice}
+          {booking?.chosen && (
+            <BookingCard
+              booking={booking}
+              destination={trip.destination.airport}
+              joined={Boolean(me)}
+              isOrganizer={isOrganizer}
+              onBooked={markBooked}
+              onUnlock={() => choose(null)}
+            />
+          )}
+          {plansSection}
+          <div className="trip-grid">
+            <div className="stack">
+              {youSection}
+              {waitingNotice}
+            </div>
+            <aside className="stack">
+              <section className="glass card stack">
+                <h2>Your group</h2>
+                <p className="muted small">Organized by {isOrganizer ? "you" : organizer?.name}</p>
+                <Members trip={trip} />
+              </section>
+              {shareSection}
+              {organizerSection}
+            </aside>
+          </div>
+        </>
+      )}
     </Shell>
   );
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <main className="page">
-      <header className="topbar">
-        <Link href="/" className="logo">
-          <span className="logo-dot" /> iko
-        </Link>
-      </header>
-      {children}
-    </main>
-  );
+  return <main className="page stack">{children}</main>;
 }
 
 function JoinCard({ onJoin, whatsappUrl }: { onJoin: (name: string) => Promise<void>; whatsappUrl?: string }) {
-  const [name, setName] = useState("");
+  const prefs = usePreferences();
+  const [typedName, setName] = useState<string>();
+  const name = typedName ?? prefs.name;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -432,7 +474,15 @@ function JoinCard({ onJoin, whatsappUrl }: { onJoin: (name: string) => Promise<v
       <h2>Join the trip</h2>
       <label className="field">
         <span className="field-label">What should the group call you?</span>
-        <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your first name" required maxLength={60} autoComplete="given-name" />
+        <input
+          className="input"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Your first name"
+          required
+          maxLength={60}
+          autoComplete="given-name"
+        />
       </label>
       {error && <p className="notice error">{error}</p>}
       <button className="btn primary block" disabled={busy || !name.trim()}>

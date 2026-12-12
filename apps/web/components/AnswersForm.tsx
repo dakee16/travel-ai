@@ -4,6 +4,8 @@ import { useState, type FormEvent } from "react";
 import type { Constraints, MustHave } from "@iko/shared";
 import { api, ApiError, type PublicTrip } from "@/lib/api";
 import { HOME_AIRPORTS } from "@/lib/destinations";
+import { LockKeyhole } from "lucide-react";
+import { usePreferences } from "@/lib/preferences";
 import { dollars } from "@/lib/format";
 
 const MUST_HAVES: { value: MustHave; label: string }[] = [
@@ -29,12 +31,15 @@ interface Props {
 export function AnswersForm({ trip, token, initial, onSaved, onCancel }: Props) {
   const [dates, setDates] = useState<string[]>(initial?.dateOptionIds ?? []);
   const [budget, setBudget] = useState(initial?.budget.amount ?? 120000);
-  const [origin, setOrigin] = useState(initial?.origin ?? "");
+  const prefs = usePreferences();
+  const [typedOrigin, setOrigin] = useState(initial?.origin);
+  const origin = typedOrigin ?? prefs.airport;
   const [mustHaves, setMustHaves] = useState<MustHave[]>(initial?.mustHaves ?? []);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const toggle = <T,>(list: T[], value: T) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
+  const toggle = <T,>(list: T[], value: T) =>
+    list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -80,7 +85,7 @@ export function AnswersForm({ trip, token, initial, onSaved, onCancel }: Props) 
       <div className="stack" style={{ gap: 8 }}>
         <h2>Your budget</h2>
         <div className="private-note">
-          <span className="lock" aria-hidden="true">$</span>
+          <LockKeyhole size={16} color="var(--accent)" aria-hidden="true" />
           <span>Only Iko sees this. The group just sees whether a plan fits everyone.</span>
         </div>
         <div className="row" style={{ alignItems: "baseline", gap: 8 }}>
