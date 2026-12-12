@@ -1,5 +1,5 @@
 /**
- * Tragent design tokens, taken from the dark liquid-glass app screens.
+ * Iko design tokens, taken from the dark liquid-glass app screens.
  * No gradients: depth comes from solid shapes behind frosted glass.
  * Shared by the web trip link (Tailwind) and the Expo app (NativeWind).
  */
@@ -14,7 +14,7 @@ export const colors = {
   /** Accents each have one job, so colour always means the same thing. */
   accent: {
     coral: "#FF8A6E", // bookings and travel
-    violet: "#B3A5FF", // Tragent / AI
+    violet: "#B3A5FF", // Iko / AI
     gold: "#F4C66B", // money
     teal: "#5EDBC5", // done, paid, confirmed
   },

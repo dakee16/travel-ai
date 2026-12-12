@@ -1,4 +1,4 @@
-import type { DateOption, Traveler, Trip } from "@tragent/shared";
+import type { DateOption, Traveler, Trip } from "@iko/shared";
 
 export class PlanningError extends Error {
   override name = "PlanningError";

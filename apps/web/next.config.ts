@@ -13,7 +13,7 @@ if (process.env.VERCEL && !/^https?:\/\/[^/]+/.test(apiUrl ?? "")) {
 
 const config: NextConfig = {
   // Workspace packages ship TypeScript source; Next compiles them.
-  transpilePackages: ["@tragent/ui", "@tragent/shared"],
+  transpilePackages: ["@iko/ui", "@iko/shared"],
   poweredByHeader: false,
 };
 

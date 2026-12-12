@@ -249,7 +249,7 @@ export function TripPage({ code }: { code: string }) {
               </li>
               <li>
                 Budget: <span className="money">{dollars(me.constraints.budget.amount, me.constraints.budget.currency)}</span> per
-                person, all in (only you and Tragent see this)
+                person, all in (only you and Iko see this)
               </li>
               <li>Flying from {me.constraints.origin}</li>
               {me.constraints.mustHaves.length > 0 && <li>Must-haves: {me.constraints.mustHaves.map((m) => MUST_HAVE_TEXT[m] ?? m).join(", ")}</li>}
@@ -328,7 +328,7 @@ export function TripPage({ code }: { code: string }) {
             {!me && !plans.choice && <p className="notice">Join the trip above to vote.</p>}
             {plans.plans[0] && (
               <p className="faint small" style={{ textAlign: "center" }}>
-                Prices checked {ago(plans.plans[0].pricesCheckedAt)}. Tragent re-checks them before anyone books.
+                Prices checked {ago(plans.plans[0].pricesCheckedAt)}. Iko re-checks them before anyone books.
               </p>
             )}
           </section>
@@ -402,7 +402,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     <main className="page">
       <header className="topbar">
         <Link href="/" className="logo">
-          <span className="logo-dot" /> tragent
+          <span className="logo-dot" /> iko
         </Link>
       </header>
       {children}

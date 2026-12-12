@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type { PlanFacts } from "@tragent/shared";
+import type { PlanFacts } from "@iko/shared";
 import { z } from "zod";
 import type { PlanText, PlanWriter } from "./types.js";
 
@@ -27,7 +27,7 @@ export class ClaudeWriter implements PlanWriter {
 
   constructor(
     private readonly client: Anthropic,
-    private readonly model: string = process.env.TRAGENT_MODEL_PLANNER ?? "claude-sonnet-5-5",
+    private readonly model: string = process.env.IKO_MODEL_PLANNER ?? process.env.TRAGENT_MODEL_PLANNER ?? "claude-sonnet-5-5",
   ) {}
 
   async write(facts: PlanFacts[]): Promise<Record<string, PlanText>> {

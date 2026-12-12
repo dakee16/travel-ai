@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { api, ApiError, type PublicTrip } from "@/lib/api";
 
-/** Connects this person's WhatsApp to the trip: Tragent then sends plans, votes and reminders there. */
+/** Connects this person's WhatsApp to the trip: Iko then sends plans, votes and reminders there. */
 export function WhatsAppCard({ trip, token, connected }: { trip: PublicTrip; token: string; connected: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +27,7 @@ export function WhatsAppCard({ trip, token, connected }: { trip: PublicTrip; tok
       <section className="glass card row wa-card" style={{ gap: 10 }} aria-label="WhatsApp">
         <span className="wa-dot" aria-hidden="true" />
         <p className="small muted" style={{ margin: 0 }}>
-          <b style={{ color: "var(--text)" }}>Connected on WhatsApp.</b> Tragent sends plans, votes and reminders there. Reply STOP in
+          <b style={{ color: "var(--text)" }}>Connected on WhatsApp.</b> Iko sends plans, votes and reminders there. Reply STOP in
           the chat to turn them off.
         </p>
       </section>
@@ -41,7 +41,7 @@ export function WhatsAppCard({ trip, token, connected }: { trip: PublicTrip; tok
         <h2>Get updates on WhatsApp</h2>
       </div>
       <p className="small muted">
-        Answer, see plans and vote right in WhatsApp. Tragent messages you when there's news, like when plans are ready. Nothing goes
+        Answer, see plans and vote right in WhatsApp. Iko messages you when there's news, like when plans are ready. Nothing goes
         to your group chats.
       </p>
       {error && <p className="notice error">{error}</p>}
@@ -52,7 +52,7 @@ export function WhatsAppCard({ trip, token, connected }: { trip: PublicTrip; tok
   );
 }
 
-/** "Join on WhatsApp": opens a chat with Tragent with the trip code filled in. */
+/** "Join on WhatsApp": opens a chat with Iko with the trip code filled in. */
 export function joinOnWhatsAppUrl(number: string, trip: PublicTrip) {
-  return `https://wa.me/${number}?text=${encodeURIComponent(`Hi Tragent! I'd like to join "${trip.title}" (trip: ${trip.code})`)}`;
+  return `https://wa.me/${number}?text=${encodeURIComponent(`Hi Iko! I'd like to join "${trip.title}" (trip: ${trip.code})`)}`;
 }

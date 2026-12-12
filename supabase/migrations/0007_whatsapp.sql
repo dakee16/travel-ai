@@ -1,5 +1,5 @@
--- WhatsApp chats with Tragent.
--- wa_contacts: each person who messages Tragent (their WhatsApp user id and/or number).
+-- WhatsApp chats with Iko.
+-- wa_contacts: each person who messages Iko (their WhatsApp user id and/or number).
 -- trip_members.wa_contact_id: which trip member that chat is, plus reminder counts.
 -- member_codes: one-time codes that connect a trip-link guest to WhatsApp, and back.
 -- member_sessions: extra sign-in tokens, e.g. from a WhatsApp link to the trip page.

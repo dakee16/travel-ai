@@ -38,9 +38,9 @@ export const DEFAULT_LIMITS = {
 
 export type Limits = typeof DEFAULT_LIMITS;
 
-/** Limits with the daily planner cap taken from TRAGENT_MAX_PLAN_RUNS_PER_DAY when set. */
+/** Limits with the daily planner cap taken from IKO_MAX_PLAN_RUNS_PER_DAY when set (the old TRAGENT_ name still works). */
 export function limitsFromEnv(): Limits {
-  const cap = Number(process.env.TRAGENT_MAX_PLAN_RUNS_PER_DAY);
+  const cap = Number(process.env.IKO_MAX_PLAN_RUNS_PER_DAY ?? process.env.TRAGENT_MAX_PLAN_RUNS_PER_DAY);
   return Number.isInteger(cap) && cap > 0 ? { ...DEFAULT_LIMITS, plansGlobalDay: { limit: cap, window: DAY } } : DEFAULT_LIMITS;
 }
 

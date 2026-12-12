@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { FlightOffer, StayOffer } from "@tragent/shared";
+import type { FlightOffer, StayOffer } from "@iko/shared";
 import { DuffelProvider, FallbackProvider, MockProvider, planTrip, sampleTrip, type TravelProvider } from "../src/index.js";
 
 /** Stands in for Duffel's test mode: real-looking flights, no hotels nearby. */

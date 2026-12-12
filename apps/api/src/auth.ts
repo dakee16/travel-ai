@@ -28,7 +28,7 @@ export function secretMatches(secret: string, storedHash: string) {
 // No 0/o, 1/l/i: codes get read out loud and typed.
 const CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 
-/** The short code in a trip link, e.g. tragent.app/t/k7m2qx9wpd (about 50 bits). */
+/** The short code in a trip link, e.g. /t/k7m2qx9wpd (about 50 bits). */
 export function newTripCode(length = 10) {
   let code = "";
   for (let i = 0; i < length; i++) code += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];

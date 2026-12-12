@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import type { PGlite, Transaction } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-import { MockProvider } from "@tragent/agent";
-import { createTestDb, migrationsDir } from "@tragent/db/testing";
+import { MockProvider } from "@iko/agent";
+import { createTestDb, migrationsDir } from "@iko/db/testing";
 import { flightSearchUrl, staySearchUrls } from "../src/booking.js";
 import { DEFAULT_LIMITS, type Limits } from "../src/limits.js";
 import { AUTO_MIGRATIONS, PostgresStore, type Db } from "../src/pgStore.js";

@@ -1,7 +1,7 @@
 import type { PGlite, Transaction } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-import { MockProvider } from "@tragent/agent";
-import { createTestDb } from "@tragent/db/testing";
+import { MockProvider } from "@iko/agent";
+import { createTestDb } from "@iko/db/testing";
 import { DEFAULT_LIMITS, type Limits } from "../src/limits.js";
 import { PostgresStore, type Db } from "../src/pgStore.js";
 import { createApp } from "../src/routes.js";
@@ -162,7 +162,7 @@ describe.each(stores)("expenses and paybacks (%s)", (_label, makeStore) => {
     const forSam = (await (await call(app, "GET", `/trips/${code}/balances`, { token: t.Sam })).json()) as WithLinks;
     const samRow = forSam.transfers.find((x) => x.fromName === "Sam")!;
     expect(samRow.payLinks).toEqual({
-      venmo: "https://venmo.com/maya-r?txn=pay&amount=300.00&note=Tragent%3A+Vegas",
+      venmo: "https://venmo.com/maya-r?txn=pay&amount=300.00&note=Iko%3A+Vegas",
       paypal: "https://paypal.me/MayaR/300.00USD",
     });
     // Nobody else gets links on Sam's row.

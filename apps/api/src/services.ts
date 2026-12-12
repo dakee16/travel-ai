@@ -1,4 +1,4 @@
-import { DuffelProvider, FallbackProvider, MockProvider, TemplateWriter, createClaudeWriter } from "@tragent/agent";
+import { DuffelProvider, FallbackProvider, MockProvider, TemplateWriter, createClaudeWriter } from "@iko/agent";
 import { poolDb } from "./db.js";
 import { PostgresStore } from "./pgStore.js";
 import type { WhatsAppDeps } from "./routes.js";

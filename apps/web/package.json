@@ -1,5 +1,5 @@
 {
-  "name": "@tragent/web",
+  "name": "@iko/web",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -11,8 +11,8 @@
     "typecheck": "next typegen && tsc --noEmit -p ."
   },
   "dependencies": {
-    "@tragent/shared": "workspace:*",
-    "@tragent/ui": "workspace:*",
+    "@iko/shared": "workspace:*",
+    "@iko/ui": "workspace:*",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"

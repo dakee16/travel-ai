@@ -40,4 +40,4 @@ export const DESTINATIONS: DestinationOption[] = [
 
 /** Common home airports (shared with the WhatsApp chat, which matches city names to them). */
 // Its own entry point: the web build compiles only this file, not the whole shared package.
-export { HOME_AIRPORTS } from "@tragent/shared/airports";
+export { HOME_AIRPORTS } from "@iko/shared/airports";

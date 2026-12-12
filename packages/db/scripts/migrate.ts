@@ -24,6 +24,7 @@ if (!url) {
 const client = new pg.Client(connectionConfig(url));
 await client.connect();
 try {
+  // The table keeps its pre-rename name so databases set up earlier don't re-run old migrations.
   await client.query(`create table if not exists public.tragent_migrations (
     name text primary key, applied_at timestamptz not null default now())`);
   const done = new Set((await client.query<{ name: string }>("select name from public.tragent_migrations")).rows.map((r) => r.name));

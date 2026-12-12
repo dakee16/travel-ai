@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { PlanningError, planTrip, type PlanWriter, type TravelProvider } from "@tragent/agent";
+import { PlanningError, planTrip, type PlanWriter, type TravelProvider } from "@iko/agent";
 import {
   type Member,
   type Trip,
@@ -16,7 +16,7 @@ import {
   simplifyDebts,
   splitEqually,
   tripSchema,
-} from "@tragent/shared";
+} from "@iko/shared";
 import { newMemberToken, newTripCode, parseToken, secretMatches } from "./auth.js";
 import { DEFAULT_LIMITS, MAX_MEMBERS, type Limits, type Rule, waitText } from "./limits.js";
 import { cleanHandles, payHandlesSchema, payLinks } from "./payLinks.js";
@@ -161,7 +161,7 @@ export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS, wh
   const optionalMember = async (c: Context, trip: Trip) =>
     c.req.header("authorization") ? requireMember(c, trip).catch(() => undefined) : undefined;
 
-  app.get("/", (c) => c.json({ name: "Tragent API", docs: "See README.md for routes", health: "/health" }));
+  app.get("/", (c) => c.json({ name: "Iko API", docs: "See README.md for routes", health: "/health" }));
   app.get("/health", async (c) => {
     const db = await store.check();
     return c.json({
@@ -186,7 +186,7 @@ export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS, wh
     return ok ? c.text(c.req.query("hub.challenge") ?? "") : c.text("Verify token doesn't match WHATSAPP_VERIFY_TOKEN.", 403);
   });
 
-  // Messages people send Tragent. Answer Meta straight away; replies go out in the background.
+  // Messages people send Iko. Answer Meta straight away; replies go out in the background.
   app.post("/webhooks/whatsapp", async (c) => {
     if (!whatsapp || !bot) return c.text("WhatsApp isn't set up on this server.", 503);
     const raw = await c.req.text();
@@ -281,7 +281,7 @@ export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS, wh
     await enforce(`walink:${me.id}:h`, limits.answersPerMemberHour, "Lots of WhatsApp links this hour.");
     const code = newTripCode(8);
     await store.putCode(code, me.id, "whatsapp", new Date(Date.now() + LINK_CODE_MINUTES * 60_000).toISOString());
-    const message = `Hi Tragent! Connect me to "${trip.title}" (code: ${code})`;
+    const message = `Hi Iko! Connect me to "${trip.title}" (code: ${code})`;
     return c.json({ url: `https://wa.me/${number}?text=${encodeURIComponent(message)}`, expiresInMinutes: LINK_CODE_MINUTES });
   });
 
@@ -291,7 +291,7 @@ export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS, wh
     const { code } = signinBody.parse(await c.req.json());
     await enforce(`signin:ip:${ipOf(c)}:h`, limits.joinPerIpHour, "Lots of sign-ins from this network just now.");
     const found = await store.takeCode(code, "signin");
-    if (!found || found.tripId !== trip.id) throw new Unauthorized("That sign-in link has expired or was already used. Ask Tragent on WhatsApp for a new one: reply TRIP.");
+    if (!found || found.tripId !== trip.id) throw new Unauthorized("That sign-in link has expired or was already used. Ask Iko on WhatsApp for a new one: reply TRIP.");
     const { token, hash } = newMemberToken(found.memberId);
     await store.addToken(trip.id, found.memberId, hash);
     return c.json({ memberId: found.memberId, token });
@@ -320,7 +320,7 @@ export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS, wh
     await enforce(`plans:trip:${trip.id}:h`, limits.plansPerTripHour, again);
     await enforce(`plans:trip:${trip.id}:d`, limits.plansPerTripDay, again);
     await enforce(`plans:ip:${ipOf(c)}:d`, limits.plansPerIpDay, again);
-    await enforce("plans:all:d", limits.plansGlobalDay, "Tragent has reached today's planning limit.");
+    await enforce("plans:all:d", limits.plansGlobalDay, "Iko has reached today's planning limit.");
     const result = await planTrip(trip, { provider, writer });
     await store.setPlans(trip.id, result);
     if (bot) later("WhatsApp: sending plans", () => bot.plansReady(trip.id));
@@ -526,7 +526,7 @@ export function createApp({ store, provider, writer, limits = DEFAULT_LIMITS, wh
         formatted: formatMoney(t.amount),
         involvesMe: t.from === me.id || t.to === me.id,
         // Only the person paying gets links, filled in for this amount.
-        ...(t.from === me.id ? { payLinks: payLinks(handles[t.to] ?? {}, t.amount.amount, trip.currency, `Tragent: ${trip.title}`) } : {}),
+        ...(t.from === me.id ? { payLinks: payLinks(handles[t.to] ?? {}, t.amount.amount, trip.currency, `Iko: ${trip.title}`) } : {}),
       })),
     });
   });

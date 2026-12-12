@@ -1,4 +1,4 @@
--- Tragent schema v1. Money is stored as whole minor units (cents) plus a
+-- Iko schema v1. Money is stored as whole minor units (cents) plus a
 -- 3-letter currency code, never as floats. Private budgets live only in
 -- member_constraints, which only their owner can read.
 
@@ -14,7 +14,7 @@ create table public.users (
   created_at timestamptz not null default now()
 );
 
--- Standing groups inside the Tragent app ("College friends", "Design team").
+-- Standing groups inside the Iko app ("College friends", "Design team").
 create table public.groups (
   id uuid primary key default gen_random_uuid(),
   name text not null check (length(name) between 1 and 80),
@@ -160,7 +160,7 @@ create table public.messages (
   id uuid primary key default gen_random_uuid(),
   trip_id uuid references public.trips (id) on delete cascade,
   group_id uuid references public.groups (id) on delete cascade,
-  author_id uuid references public.users (id) on delete set null, -- null = Tragent
+  author_id uuid references public.users (id) on delete set null, -- null = Iko
   kind text not null default 'text' check (kind in ('text', 'plans', 'vote', 'expense', 'alert', 'system', 'call_summary')),
   body text,
   payload jsonb not null default '{}',

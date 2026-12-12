@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { colors, glass, radius } from "@tragent/ui";
+import { colors, glass, radius } from "@iko/ui";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Tragent: plan the group trip",
-  description: "Everyone answers privately. Tragent comes back with 3 plans that fit the group, with the trade-offs spelled out.",
+  title: "Iko: plan the group trip",
+  description: "Everyone answers privately. Iko comes back with 3 plans that fit the group, with the trade-offs spelled out.",
 };
 
 export const viewport: Viewport = {
@@ -14,7 +14,7 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-/** Design tokens from @tragent/ui as CSS variables, so the app and site share one palette. */
+/** Design tokens from @iko/ui as CSS variables, so the app and site share one palette. */
 const tokens = `:root{
   --bg:${colors.background};--surface:${colors.surface};
   --text:${colors.text};--text-muted:${colors.textMuted};--text-faint:${colors.textFaint};

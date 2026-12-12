@@ -1,6 +1,6 @@
 /**
  * Sending WhatsApp messages through Meta's Cloud API (graph.facebook.com).
- * Tragent only sends free-form messages within 24 hours of someone's last
+ * Iko only sends free-form messages within 24 hours of someone's last
  * message; outside that, Meta only allows an approved template.
  */
 

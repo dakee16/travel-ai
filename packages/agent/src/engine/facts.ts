@@ -9,7 +9,7 @@ import {
   formatMoney,
   money,
   roundToWhole,
-} from "@tragent/shared";
+} from "@iko/shared";
 import type { PickedPlan } from "./select.js";
 
 const LETTERS = ["A", "B", "C", "D", "E"];

@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { WaTo } from "./client.js";
 
-/** One message someone sent Tragent, from Meta's webhook. */
+/** One message someone sent Iko, from Meta's webhook. */
 export interface Inbound {
   messageId: string;
   from: WaTo;
@@ -46,7 +46,7 @@ interface RawContact {
 
 /**
  * The messages in a webhook delivery. Delivery receipts ("statuses") and
- * message types Tragent doesn't read (photos, voice notes…) come back with
+ * message types Iko doesn't read (photos, voice notes…) come back with
  * empty text, so the chat can say what it understands.
  */
 export function parseWebhook(body: unknown): Inbound[] {

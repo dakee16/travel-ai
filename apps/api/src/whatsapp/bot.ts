@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { PlanningError, planTrip, type PlanTripResult, type PlanWriter, type TravelProvider } from "@tragent/agent";
+import { PlanningError, planTrip, type PlanTripResult, type PlanWriter, type TravelProvider } from "@iko/agent";
 import {
   type Member,
   type MustHave,
@@ -9,7 +9,7 @@ import {
   formatDateRange,
   formatMoney,
   money,
-} from "@tragent/shared";
+} from "@iko/shared";
 import { newMemberToken, newTripCode } from "../auth.js";
 import { MAX_MEMBERS, type Limits, type Rule, waitText } from "../limits.js";
 import type { Store, WaContact, WaMember } from "../store.js";
@@ -90,7 +90,7 @@ export interface BotDeps {
   provider: TravelProvider;
   writer?: PlanWriter;
   limits: Limits;
-  /** The website, for trip page links, e.g. https://tragent.app. */
+  /** The website, for trip page links, e.g. https://iko.example. */
   webUrl?: string;
   /** An approved template for messages outside the 24-hour window: {{1}} name, {{2}} trip, {{3}} the news. */
   template?: { name: string; language: string };
@@ -102,7 +102,7 @@ export type Bot = ReturnType<typeof createBot>;
 class LimitReached extends Error {}
 
 /**
- * Tragent on WhatsApp: one-on-one chats that join or connect someone to a
+ * Iko on WhatsApp: one-on-one chats that join or connect someone to a
  * trip, ask the same four questions as the trip link, show plans with vote
  * buttons, tell people what to book, and send reminders. It only talks
  * about trips (Meta's rules bar general-purpose chatbots).
@@ -166,7 +166,7 @@ export function createBot(deps: BotDeps) {
     const show = (minor: number) => formatMoney(money(minor, trip.currency));
     return buttons(
       `*What's your budget per person, all in?* That's flights, stay, food and activities.\n\n` +
-        `🔒 Only Tragent sees this. The group just sees whether a plan fits everyone.\n\nTap one or type an amount, like 1200.`,
+        `🔒 Only Iko sees this. The group just sees whether a plan fits everyone.\n\nTap one or type an amount, like 1200.`,
       ...BUDGET_PRESETS.map((b): [string, string] => [`budget:${b}`, show(b)]),
     );
   }
@@ -207,7 +207,7 @@ export function createBot(deps: BotDeps) {
           const organizer = trip.members.find((m) => m.role === "organizer");
           return [
             text(
-              `No problem. Tragent plans around the dates ${organizer && organizer.id !== me.id ? organizer.name : "the organizer"} picked, ` +
+              `No problem. Iko plans around the dates ${organizer && organizer.id !== me.id ? organizer.name : "the organizer"} picked, ` +
                 `so let them know. Reply CHANGE if your dates open up.`,
             ),
           ];
@@ -347,7 +347,7 @@ export function createBot(deps: BotDeps) {
           : `✈️ *Your flight:* ${f.origin} → ${trip.destination.airport}, ${f.carrier}, ${f.nonstop ? "nonstop" : "with a stop"}, ${f.price}\nBook it here: ${f.url}`,
       );
     } else {
-      parts.push(me.constraints ? "✈️ This plan has no flight for you (you can't make these dates)." : "✈️ Answer the questions first so Tragent can find your flight. Reply CHANGE.");
+      parts.push(me.constraints ? "✈️ This plan has no flight for you (you can't make these dates)." : "✈️ Answer the questions first so Iko can find your flight. Reply CHANGE.");
     }
     if (mine.isStayBooker) {
       const l = view.stay.links;
@@ -407,7 +407,7 @@ export function createBot(deps: BotDeps) {
     if (!here) {
       return [
         text(
-          `${head}Hi! I'm Tragent. I help groups plan trips: everyone answers a few questions, I find 3 plans with real prices, and the group votes.\n\n` +
+          `${head}Hi! I'm Iko. I help groups plan trips: everyone answers a few questions, I find 3 plans with real prices, and the group votes.\n\n` +
             `To join a trip, open the trip link your friend shared and tap *Continue on WhatsApp*, or send me the trip code like this: join k7m2qx9wpd`,
         ),
       ];
@@ -434,7 +434,7 @@ export function createBot(deps: BotDeps) {
       { id: "cmd:change", title: "Change my answers", description: "Dates, budget, airport, must-haves" },
       { id: "cmd:trip", title: "Trip page", description: "Open this trip on the web" },
       { id: "cmd:switch", title: "Switch trip", description: "If you're on more than one" },
-      { id: "cmd:stop", title: "Stop updates", description: "No more reminders from Tragent" },
+      { id: "cmd:stop", title: "Stop updates", description: "No more reminders from Iko" },
     ];
     if (me?.role === "organizer") rows.splice(2, 0, { id: "cmd:make", title: "Get plans", description: "Search flights and stays now" });
     return {
@@ -515,7 +515,7 @@ export function createBot(deps: BotDeps) {
     const again = "You've asked for new plans a lot.";
     await enforce(`plans:trip:${trip.id}:h`, limits.plansPerTripHour, again);
     await enforce(`plans:trip:${trip.id}:d`, limits.plansPerTripDay, again);
-    await enforce("plans:all:d", limits.plansGlobalDay, "Tragent has reached today's planning limit.");
+    await enforce("plans:all:d", limits.plansGlobalDay, "Iko has reached today's planning limit.");
     await sender.send(toOf(contact), text("Searching flights and stays for everyone. This takes about a minute."));
     await store.saveWaContact(contact);
     try {

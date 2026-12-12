@@ -7,7 +7,7 @@ import {
   type Trip,
   formatDateRange,
   isTraveler,
-} from "@tragent/shared";
+} from "@iko/shared";
 import { buildCandidates } from "./engine/candidates.js";
 import { PlanningError, chooseDateOption } from "./engine/dates.js";
 import { evaluate } from "./engine/evaluate.js";
@@ -61,7 +61,7 @@ async function writeSafely(
 }
 
 /**
- * The core of Tragent: everyone's dates, private budgets and must-haves in,
+ * The core of Iko: everyone's dates, private budgets and must-haves in,
  * up to 3 explained plans out. Code finds and prices every option; the writer
  * only explains them, and its text is checked against the computed facts.
  */

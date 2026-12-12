@@ -1,4 +1,4 @@
-import type { PlanRole } from "@tragent/shared";
+import type { PlanRole } from "@iko/shared";
 import type { Evaluation } from "./evaluate.js";
 
 export interface PickedPlan {

@@ -1,4 +1,4 @@
-import type { PlanFacts } from "@tragent/shared";
+import type { PlanFacts } from "@iko/shared";
 import type { PlanText, PlanWriter } from "./types.js";
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

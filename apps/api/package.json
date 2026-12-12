@@ -1,5 +1,5 @@
 {
-  "name": "@tragent/api",
+  "name": "@iko/api",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -12,9 +12,9 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
-    "@tragent/agent": "workspace:*",
-    "@tragent/db": "workspace:*",
-    "@tragent/shared": "workspace:*",
+    "@iko/agent": "workspace:*",
+    "@iko/db": "workspace:*",
+    "@iko/shared": "workspace:*",
     "@vercel/functions": "^4.0.0",
     "hono": "^5.0.1",
     "pg": "^8.23.1",

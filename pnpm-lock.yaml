@@ -29,13 +29,13 @@ importers:
       '@hono/node-server':
         specifier: ^2.1.11
         version: 2.1.11(hono@5.0.1)
-      '@tragent/agent':
+      '@iko/agent':
         specifier: workspace:*
         version: link:../../packages/agent
-      '@tragent/db':
+      '@iko/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@tragent/shared':
+      '@iko/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       '@vercel/functions':
@@ -63,10 +63,10 @@ importers:
 
   apps/web:
     dependencies:
-      '@tragent/shared':
+      '@iko/shared':
         specifier: workspace:*
         version: link:../../packages/shared
-      '@tragent/ui':
+      '@iko/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       next:
@@ -91,7 +91,7 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ^1.20.0
         version: 1.20.0(zod@3.25.76)
-      '@tragent/shared':
+      '@iko/shared':
         specifier: workspace:*
         version: link:../shared
       zod:

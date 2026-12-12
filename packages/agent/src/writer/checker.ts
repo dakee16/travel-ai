@@ -1,4 +1,4 @@
-import type { PlanFacts } from "@tragent/shared";
+import type { PlanFacts } from "@iko/shared";
 import type { PlanText } from "./types.js";
 
 const MONEY = /\$\s?\d[\d,]*(?:\.\d+)?/g;

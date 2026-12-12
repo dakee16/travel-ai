@@ -1,4 +1,4 @@
-import { type Trip, money, tripSchema } from "@tragent/shared";
+import { type Trip, money, tripSchema } from "@iko/shared";
 
 /**
  * The Cancún trip from the design canvas: 6 friends, 3 home airports,

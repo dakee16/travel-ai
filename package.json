@@ -1,15 +1,15 @@
 {
-  "name": "tragent",
+  "name": "iko",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.28.0",
   "scripts": {
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",
-    "dev:api": "pnpm --filter @tragent/api dev",
-    "demo": "pnpm --filter @tragent/agent demo",
-    "db:migrate": "pnpm --filter @tragent/db migrate",
-    "dev:web": "pnpm --filter @tragent/web dev"
+    "dev:api": "pnpm --filter @iko/api dev",
+    "demo": "pnpm --filter @iko/agent demo",
+    "db:migrate": "pnpm --filter @iko/db migrate",
+    "dev:web": "pnpm --filter @iko/web dev"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import type { Constraints, MustHave } from "@tragent/shared";
+import type { Constraints, MustHave } from "@iko/shared";
 import { api, ApiError, type PublicTrip } from "@/lib/api";
 import { HOME_AIRPORTS } from "@/lib/destinations";
 import { dollars } from "@/lib/format";
@@ -81,7 +81,7 @@ export function AnswersForm({ trip, token, initial, onSaved, onCancel }: Props) 
         <h2>Your budget</h2>
         <div className="private-note">
           <span className="lock" aria-hidden="true">$</span>
-          <span>Only Tragent sees this. The group just sees whether a plan fits everyone.</span>
+          <span>Only Iko sees this. The group just sees whether a plan fits everyone.</span>
         </div>
         <div className="row" style={{ alignItems: "baseline", gap: 8 }}>
           <span className="budget-value money">
@@ -151,7 +151,7 @@ export function AnswersForm({ trip, token, initial, onSaved, onCancel }: Props) 
       {error && <p className="notice error">{error}</p>}
       <div className="stack" style={{ gap: 8 }}>
         <button className="btn primary block" disabled={busy}>
-          {busy ? <span className="spinner" /> : initial ? "Save changes" : "Send to Tragent"}
+          {busy ? <span className="spinner" /> : initial ? "Save changes" : "Send to Iko"}
         </button>
         {onCancel ? (
           <button type="button" className="btn secondary block" onClick={onCancel}>

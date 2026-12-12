@@ -1,4 +1,4 @@
-import { type FlightOffer, type StayOffer, addMinutesLocal, money, nightsBetween } from "@tragent/shared";
+import { type FlightOffer, type StayOffer, addMinutesLocal, money, nightsBetween } from "@iko/shared";
 import type { FlightSearch, StaySearch, TravelProvider } from "./types.js";
 
 /** Round-trip base fare per person, in dollars, for the cheapest slot. */

@@ -1,4 +1,4 @@
-import type { FlightOffer, StayOffer } from "@tragent/shared";
+import type { FlightOffer, StayOffer } from "@iko/shared";
 import type { FlightSearch, StaySearch, TravelProvider } from "./types.js";
 
 /**

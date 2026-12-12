@@ -1,6 +1,6 @@
-import type { PlanTripResult } from "@tragent/agent";
+import type { PlanTripResult } from "@iko/agent";
 import type { PayHandles } from "./payLinks.js";
-import type { Constraints, Member, Money, Share, Trip } from "@tragent/shared";
+import type { Constraints, Member, Money, Share, Trip } from "@iko/shared";
 
 const DAY_SECONDS = 86400;
 
@@ -28,7 +28,7 @@ export interface WaState {
   joinTripId?: string;
 }
 
-/** Someone who has messaged Tragent on WhatsApp. */
+/** Someone who has messaged Iko on WhatsApp. */
 export interface WaContact {
   id: string;
   /** WhatsApp's business-scoped user id, e.g. "US.1349…" (present since April 2026). */
@@ -37,7 +37,7 @@ export interface WaContact {
   phone?: string;
   profileName?: string;
   state: WaState;
-  /** Tragent can send free-form messages for 24 hours after this. */
+  /** Iko can send free-form messages for 24 hours after this. */
   lastInboundAt?: string;
   /** Replied STOP: no updates or reminders, only answers to their own messages. */
   optedOut: boolean;

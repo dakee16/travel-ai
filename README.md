@@ -1,6 +1,6 @@
-# Tragent
+# Iko
 
-An AI travel agent for group trips. Everyone answers privately (dates, budget, home airport, must-haves), Tragent returns 3 plans with the reasoning and trade-offs, people vote, then book through links. Later it tracks the trip and settles who owes whom.
+An AI travel agent for group trips. Everyone answers privately (dates, budget, home airport, must-haves), Iko returns 3 plans with the reasoning and trade-offs, people vote, then book through links. Later it tracks the trip and settles who owes whom.
 
 What works today: the **trip link website** (start a trip, share the link, friends join and answer privately, the organizer gets 3 plans, everyone votes, the organizer locks one in, and everyone books their part from filled-in links), the **API** behind it, and the **planner**. It runs on sample fares until a Duffel key is added, and writes plan explanations with Claude when an Anthropic key is added.
 
@@ -27,7 +27,7 @@ Two Vercel projects from this repo.
 
 - `DATABASE_URL`: Supabase **Transaction pooler** connection string. Without it, trips live in memory and vanish when Vercel restarts the function.
 - `ANTHROPIC_API_KEY`, `DUFFEL_ACCESS_TOKEN`: optional, for real plans. A `duffel_test_` token gives Duffel's test airline (not real fares); a live token needs Duffel's "Go live" verification.
-- `TRAGENT_MAX_PLAN_RUNS_PER_DAY`: optional, default 200. Caps planner runs across everyone per day, which caps Claude and Duffel spend.
+- `IKO_MAX_PLAN_RUNS_PER_DAY`: optional, default 200. Caps planner runs across everyone per day, which caps Claude and Duffel spend.
 - `ALLOWED_ORIGINS`: the website's address, e.g. `https://travel-web-xxxx.vercel.app`, so only it can call the API from a browser. Comma-separate several; `*` matches one name part, so `https://travel-web-*.vercel.app` also allows Vercel preview links. A blocked site shows up in the API's Vercel logs as "CORS: blocked a browser request from …" with the exact address to add.
 
 - WhatsApp (optional; see "WhatsApp" below): `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, plus `CRON_SECRET` for daily reminders. `WEB_URL` (the website's address) is optional: without it, links in messages use the first `https://` address in `ALLOWED_ORIGINS`.
@@ -69,7 +69,7 @@ Migrations from `0003` on are idempotent, and the API applies them itself on its
 - **Guests prove who they are.** Joining from the link gives each person a secret token kept in their browser. Only its SHA-256 hash is stored, in a table no app user can read. Changing answers, voting and adding expenses need it; only the organizer can run the planner.
 - **Code does the maths, the model does the words.** Every price comes from the provider and our own arithmetic.
 - **Money is exact.** Whole cents, remainders shared out fairly, balances always add to zero.
-- **No holding money.** Expenses produce "who pays whom"; Tragent never touches funds.
+- **No holding money.** Expenses produce "who pays whom"; Iko never touches funds.
 
 ## Limits
 
@@ -88,7 +88,7 @@ Change them in `apps/api/src/limits.ts`. Reading a trip or its plans isn't limit
 
 ## WhatsApp
 
-Friends can join, answer, see plans, vote and get what to book in a one-on-one chat with Tragent (Meta's WhatsApp Cloud API). The trip page has **Continue on WhatsApp** (connects your chat with a one-time code) and **Join on WhatsApp**. In the chat, people can type HELP, STATUS, PLANS, CHANGE, BOOK, TRIP (a one-time sign-in link to the trip page), SWITCH and STOP. It only talks about trips: Meta's rules bar general-purpose AI chatbots.
+Friends can join, answer, see plans, vote and get what to book in a one-on-one chat with Iko (Meta's WhatsApp Cloud API). The trip page has **Continue on WhatsApp** (connects your chat with a one-time code) and **Join on WhatsApp**. In the chat, people can type HELP, STATUS, PLANS, CHANGE, BOOK, TRIP (a one-time sign-in link to the trip page), SWITCH and STOP. It only talks about trips: Meta's rules bar general-purpose AI chatbots.
 
 - **Messages** go to everyone connected when plans are made, when the organizer locks one in, and to the organizer when everyone has answered.
 - **Reminders** run daily at 16:00 UTC (`vercel.json` cron → `/cron/nudges`, protected by `CRON_SECRET`): people who haven't answered or voted get at most one a day and three per trip. STOP turns them off.

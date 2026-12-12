@@ -1,7 +1,7 @@
 import type { PGlite, Transaction } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-import { MockProvider } from "@tragent/agent";
-import { createTestDb } from "@tragent/db/testing";
+import { MockProvider } from "@iko/agent";
+import { createTestDb } from "@iko/db/testing";
 import { DEFAULT_LIMITS, waitText, type Limits } from "../src/limits.js";
 import { PostgresStore, type Db } from "../src/pgStore.js";
 import { createApp } from "../src/routes.js";

@@ -1,4 +1,4 @@
-import type { PublicPlan } from "@tragent/shared";
+import type { PublicPlan } from "@iko/shared";
 
 interface Props {
   plan: PublicPlan;

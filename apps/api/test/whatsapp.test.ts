@@ -1,8 +1,8 @@
 import { createHmac } from "node:crypto";
 import type { PGlite, Transaction } from "@electric-sql/pglite";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { MockProvider } from "@tragent/agent";
-import { createTestDb } from "@tragent/db/testing";
+import { MockProvider } from "@iko/agent";
+import { createTestDb } from "@iko/db/testing";
 import { DEFAULT_LIMITS, type Limits } from "../src/limits.js";
 import { PostgresStore, type Db } from "../src/pgStore.js";
 import { createApp } from "../src/routes.js";
@@ -95,7 +95,7 @@ describe("webhook parsing and sending", () => {
   });
 
   it("finds the website for links", () => {
-    expect(webUrlFromEnv({ WEB_URL: "https://tragent.app/" })).toBe("https://tragent.app");
+    expect(webUrlFromEnv({ WEB_URL: "https://iko.example/" })).toBe("https://iko.example");
     expect(webUrlFromEnv({ ALLOWED_ORIGINS: "http://localhost:3000, https://travel-web-*.vercel.app,https://travel-web.vercel.app" })).toBe(
       "https://travel-web.vercel.app",
     );
@@ -126,7 +126,7 @@ describe.each(stores)("WhatsApp chat (%s)", (_label, makeStore) => {
         appSecret: SECRET,
         requireSignature: true,
         verifyToken: "verify-me",
-        webUrl: "https://tragent.test",
+        webUrl: "https://iko.test",
         ...(opts.template ? { template: { name: "trip_update", language: "en_US" } } : {}),
       },
     });
@@ -143,7 +143,7 @@ describe.each(stores)("WhatsApp chat (%s)", (_label, makeStore) => {
       return res;
     };
     let n = 0;
-    /** A person messaging Tragent: typed text, or a tap on a button/list row. */
+    /** A person messaging Iko: typed text, or a tap on a button/list row. */
     const say = async (who: { phone: string; name: string; at?: number }, what: string | { id: string; title?: string }) => {
       const id = `wamid.${++n}.${Math.random()}`;
       const timestamp = String(Math.floor((who.at ?? Date.now()) / 1000));
@@ -219,7 +219,7 @@ describe.each(stores)("WhatsApp chat (%s)", (_label, makeStore) => {
     const { trip, token } = await newTrip(t);
 
     // Maya joins with the trip code and keeps her WhatsApp name's first word.
-    let r = await t.say(MAYA, `Hi Tragent! I'd like to join "VEGAA" (trip: ${trip.code})`);
+    let r = await t.say(MAYA, `Hi Iko! I'd like to join "VEGAA" (trip: ${trip.code})`);
     expect(words(last(r.replies))).toContain("Join as Maya?");
     r = await t.say(MAYA, { id: "join:yes", title: "Join as Maya" });
     expect(words(r.replies[0]!)).toContain("You're in, Maya!");
@@ -241,7 +241,7 @@ describe.each(stores)("WhatsApp chat (%s)", (_label, makeStore) => {
     const link = (await (await t.call("POST", `/trips/${trip.code}/me/whatsapp`, { token })).json()) as { url: string };
     expect(link.url).toMatch(/^https:\/\/wa\.me\/15550001234\?text=/);
     const text = decodeURIComponent(link.url.split("text=")[1]!);
-    expect(text).toMatch(/^Hi Tragent! Connect me to "VEGAA" \(code: [a-z0-9]{8}\)$/);
+    expect(text).toMatch(/^Hi Iko! Connect me to "VEGAA" \(code: [a-z0-9]{8}\)$/);
     r = await t.say(DAKSH, text);
     expect(words(r.replies[0]!)).toContain("connected to *VEGAA* as Daksh");
     expect((await (await t.call("GET", `/trips/${trip.code}/me`, { token })).json()) as object).toMatchObject({ whatsapp: { connected: true } });
@@ -297,7 +297,7 @@ describe.each(stores)("WhatsApp chat (%s)", (_label, makeStore) => {
     r = await t.say(MAYA, "cancel");
     expect(words(r.replies[0]!)).toContain("stopped asking");
     r = await t.say(MAYA, "trip page");
-    const url = words(r.replies[0]!).match(/https:\/\/tragent\.test\/t\/\w+\?s=(\w+)/);
+    const url = words(r.replies[0]!).match(/https:\/\/iko\.test\/t\/\w+\?s=(\w+)/);
     expect(url).not.toBeNull();
     const signin = await t.call("POST", `/trips/${trip.code}/signin`, { body: { code: url![1] } });
     expect(signin.status).toBe(200);
@@ -314,7 +314,7 @@ describe.each(stores)("WhatsApp chat (%s)", (_label, makeStore) => {
     expect((await t.app.request("/webhooks/whatsapp", { method: "POST", body: "{}", headers: { "X-Hub-Signature-256": "sha256=00" } })).status).toBe(401);
 
     const r = await t.say(MAYA, "hello");
-    expect(words(r.replies[0]!)).toContain("I'm Tragent");
+    expect(words(r.replies[0]!)).toContain("I'm Iko");
     // The same delivery again gets no second reply.
     const body = JSON.stringify({
       entry: [{ changes: [{ field: "messages", value: { messages: [{ from: MAYA.phone, id: r.id, timestamp: "1700000000", type: "text", text: { body: "hello" } }] } }] }],

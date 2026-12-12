@@ -101,7 +101,7 @@ export function StartTripForm() {
       </label>
       <div className="field stack" style={{ gap: 8 }}>
         <span className="field-label">Date options</span>
-        <span className="muted small">Add a few. Everyone picks the ones that work, and Tragent plans the one most people can make.</span>
+        <span className="muted small">Add a few. Everyone picks the ones that work, and Iko plans the one most people can make.</span>
         {ranges.map((r, i) => (
           <div className="date-pair" key={i}>
             <input

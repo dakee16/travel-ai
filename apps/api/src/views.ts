@@ -1,5 +1,5 @@
-import type { PlanTripResult } from "@tragent/agent";
-import { type Member, type Trip, formatDateRange } from "@tragent/shared";
+import type { PlanTripResult } from "@iko/agent";
+import { type Member, type Trip, formatDateRange } from "@iko/shared";
 import { flightSearchUrl, staySearchUrls } from "./booking.js";
 import type { BookingKind, Choice } from "./store.js";
 

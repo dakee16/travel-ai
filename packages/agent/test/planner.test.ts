@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PlanFacts } from "@tragent/shared";
+import type { PlanFacts } from "@iko/shared";
 import {
   MockProvider,
   PlanningError,

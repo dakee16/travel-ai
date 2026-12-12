@@ -1,7 +1,7 @@
 import type { PGlite, Transaction } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-import { MockProvider } from "@tragent/agent";
-import { createTestDb } from "@tragent/db/testing";
+import { MockProvider } from "@iko/agent";
+import { createTestDb } from "@iko/db/testing";
 import { PostgresStore, type Db } from "../src/pgStore.js";
 import { createApp } from "../src/routes.js";
 import { MemoryStore, type Store } from "../src/store.js";
@@ -37,7 +37,7 @@ const friends = [
   { name: "Priya", origin: "JFK", budget: 110000, dates: ["d2"], mustHaves: ["beach"] },
 ];
 
-describe.each(stores)("Tragent API (%s store)", (_label, makeStore) => {
+describe.each(stores)("Iko API (%s store)", (_label, makeStore) => {
   type App = ReturnType<typeof createApp>;
   const call = (app: App, method: string, path: string, opts: { token?: string; body?: unknown } = {}) =>
     app.request(path, {

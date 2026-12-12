@@ -1,4 +1,4 @@
-import { type FlightLeg, type FlightOffer, type StayOffer, divideEvenly, fromDecimal, nightsBetween } from "@tragent/shared";
+import { type FlightLeg, type FlightOffer, type StayOffer, divideEvenly, fromDecimal, nightsBetween } from "@iko/shared";
 import type { FlightSearch, StaySearch, TravelProvider } from "./types.js";
 
 const DUFFEL_API = "https://api.duffel.com";

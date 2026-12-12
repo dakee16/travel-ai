@@ -1,5 +1,5 @@
-import type { PlanTripResult } from "@tragent/agent";
-import type { Constraints, DateOption, Member, PublicPlan, Trip } from "@tragent/shared";
+import type { PlanTripResult } from "@iko/agent";
+import type { Constraints, DateOption, Member, PublicPlan, Trip } from "@iko/shared";
 import type { PayHandles } from "./payLinks.js";
 import type {
   BookingKind,

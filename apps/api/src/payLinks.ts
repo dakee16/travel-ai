@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /**
- * How someone likes to get paid back. Tragent never touches the money: these
+ * How someone likes to get paid back. Iko never touches the money: these
  * just build links that open Venmo, PayPal or Cash App with the amount filled in.
  */
 export interface PayHandles {

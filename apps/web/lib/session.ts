@@ -7,11 +7,20 @@ export interface Session {
   token: string;
 }
 
-const key = (code: string) => `tragent:trip:${code}`;
+const key = (code: string) => `iko:trip:${code}`;
+/** Where sessions were kept before the rename to Iko. Moved over on first load. */
+const oldKey = (code: string) => `tragent:trip:${code}`;
 
 export function loadSession(code: string): Session | null {
   try {
-    const raw = window.localStorage.getItem(key(code));
+    let raw = window.localStorage.getItem(key(code));
+    if (!raw) {
+      raw = window.localStorage.getItem(oldKey(code));
+      if (raw) {
+        window.localStorage.setItem(key(code), raw);
+        window.localStorage.removeItem(oldKey(code));
+      }
+    }
     return raw ? (JSON.parse(raw) as Session) : null;
   } catch {
     return null;

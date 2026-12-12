@@ -1,4 +1,4 @@
-import { type FlightOffer, type Money, type MustHave, type StayOffer, type Trip, hourOf, money } from "@tragent/shared";
+import { type FlightOffer, type Money, type MustHave, type StayOffer, type Trip, hourOf, money } from "@iko/shared";
 
 /** Food and activities estimate per person for the whole stay. Meals included cuts it to 30%. */
 export function extrasPerPerson(trip: Trip, stay: StayOffer, nights: number): Money {

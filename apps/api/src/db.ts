@@ -1,5 +1,5 @@
 import pg from "pg";
-import { connectionConfig } from "@tragent/db";
+import { connectionConfig } from "@iko/db";
 import type { Db } from "./pgStore.js";
 
 /** A Db backed by a node-postgres pool (Supabase in production). */

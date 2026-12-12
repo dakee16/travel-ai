@@ -13,5 +13,5 @@ await build({
   sourcemap: true,
   logLevel: "info",
   // Bundled CommonJS dependencies may call require(); give them one in ESM.
-  banner: { js: "import { createRequire as __tragentCreateRequire } from 'node:module'; const require = __tragentCreateRequire(import.meta.url);" },
+  banner: { js: "import { createRequire as __ikoCreateRequire } from 'node:module'; const require = __ikoCreateRequire(import.meta.url);" },
 });

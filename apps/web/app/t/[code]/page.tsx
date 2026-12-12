@@ -11,14 +11,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { code } = await params;
   try {
     const res = await fetch(`${API_URL}/trips/${encodeURIComponent(code)}`, { cache: "no-store" });
-    if (!res.ok) return { title: "Trip link · Tragent" };
+    if (!res.ok) return { title: "Trip link · Iko" };
     const trip = (await res.json()) as PublicTrip;
     const organizer = trip.members.find((m) => m.role === "organizer")?.name ?? "A friend";
-    const title = `${trip.title} · Tragent`;
+    const title = `${trip.title} · Iko`;
     const description = `${organizer} invited you to plan ${trip.destination.name}. Add your dates and budget in about 30 seconds. Your budget stays private.`;
     return { title, description, openGraph: { title, description, type: "website" } };
   } catch {
-    return { title: "Trip link · Tragent" };
+    return { title: "Trip link · Iko" };
   }
 }
 

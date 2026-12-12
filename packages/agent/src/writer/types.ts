@@ -1,4 +1,4 @@
-import type { PlanFacts } from "@tragent/shared";
+import type { PlanFacts } from "@iko/shared";
 
 export interface PlanText {
   why: string;

@@ -1,4 +1,4 @@
-import type { FlightOffer, StayOffer } from "@tragent/shared";
+import type { FlightOffer, StayOffer } from "@iko/shared";
 
 export interface FlightSearch {
   origin: string;

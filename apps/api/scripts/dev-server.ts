@@ -14,5 +14,5 @@ const port = Number(process.env.PORT ?? 8787);
 
 serve({ fetch: app.fetch, port }, (info) => {
   const keys = [process.env.DUFFEL_ACCESS_TOKEN ? "Duffel" : "sample data", process.env.ANTHROPIC_API_KEY ? "Claude" : "template text"];
-  console.log(`Tragent API on http://localhost:${info.port} · ${keys.join(" · ")}`);
+  console.log(`Iko API on http://localhost:${info.port} · ${keys.join(" · ")}`);
 });

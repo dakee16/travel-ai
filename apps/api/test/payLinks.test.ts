@@ -26,8 +26,8 @@ describe("payment handles", () => {
 
 describe("pay links", () => {
   it("fill in the amount and a note", () => {
-    const links = payLinks({ venmo: "maya-r", paypal: "MayaR", cashapp: "MayaR" }, 33000, "USD", "Tragent: VEGAA");
-    expect(links.venmo).toBe("https://venmo.com/maya-r?txn=pay&amount=330.00&note=Tragent%3A+VEGAA");
+    const links = payLinks({ venmo: "maya-r", paypal: "MayaR", cashapp: "MayaR" }, 33000, "USD", "Iko: VEGAA");
+    expect(links.venmo).toBe("https://venmo.com/maya-r?txn=pay&amount=330.00&note=Iko%3A+VEGAA");
     expect(links.paypal).toBe("https://paypal.me/MayaR/330.00USD");
     expect(links.cashapp).toBe("https://cash.app/$MayaR/330.00");
   });

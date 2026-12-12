@@ -42,7 +42,7 @@ describe("Supabase migration", () => {
     const { rows } = await db.query<{ n: number }>(
       `select count(*)::int as n from information_schema.tables where table_schema = 'public'`,
     );
-    expect(rows[0]!.n).toBe(21); // 0004 adds columns, not tables
+    expect(rows[0]!.n).toBe(25); // 0007 adds wa_contacts, member_codes, member_sessions, wa_seen
   });
 
   it("turns on row-level security for every table", async () => {

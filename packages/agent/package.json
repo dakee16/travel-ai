@@ -1,5 +1,5 @@
 {
-  "name": "@tragent/agent",
+  "name": "@iko/agent",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
-    "@tragent/shared": "workspace:*",
+    "@iko/shared": "workspace:*",
     "zod": "^3.25.76"
   }
 }

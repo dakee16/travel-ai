@@ -1,4 +1,4 @@
-import { type DateOption, type FlightOffer, type StayOffer, type Traveler, type Trip, nightsBetween } from "@tragent/shared";
+import { type DateOption, type FlightOffer, type StayOffer, type Traveler, type Trip, nightsBetween } from "@iko/shared";
 import { extrasPerPerson, isDaytimeArrival } from "./costs.js";
 
 /**

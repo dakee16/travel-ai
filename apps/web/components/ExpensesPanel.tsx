@@ -100,7 +100,7 @@ export function ExpensesPanel({ trip, token, meId }: Props) {
           </h2>
         )}
         <p className="small muted">
-          Trip total {balances.totalFormatted} across {list.expenses.length} {list.expenses.length === 1 ? "expense" : "expenses"}. Tragent
+          Trip total {balances.totalFormatted} across {list.expenses.length} {list.expenses.length === 1 ? "expense" : "expenses"}. Iko
           never holds money: everyone pays each other directly.
         </p>
       </section>

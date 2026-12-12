@@ -1,7 +1,7 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "tasks": {
-    "test": {},
+    "test": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/supabase/migrations/**"] },
     "typecheck": {},
     "dev": { "cache": false, "persistent": true }
   }

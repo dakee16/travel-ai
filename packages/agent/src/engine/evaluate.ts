@@ -6,7 +6,7 @@ import {
   divideEvenly,
   localMinutes,
   nightsBetween,
-} from "@tragent/shared";
+} from "@iko/shared";
 import type { Candidate } from "./candidates.js";
 import { extrasPerPerson, isLateArrival, missedMustHaves } from "./costs.js";
 

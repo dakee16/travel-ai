@@ -31,7 +31,7 @@ export const destinationSchema = z.object({
 export type Destination = z.infer<typeof destinationSchema>;
 
 /**
- * What each person tells Tragent. The budget is private: it is never
+ * What each person tells Iko. The budget is private: it is never
  * returned by the API, shown to the group, or sent to the language model.
  */
 export const constraintsSchema = z.object({
@@ -55,7 +55,7 @@ export type Traveler = Member & { constraints: Constraints };
 
 export const tripSchema = z.object({
   id: z.string(),
-  /** Short code in the shareable trip link, e.g. tragent.app/t/k7m2qx9wpd. */
+  /** Short code in the shareable trip link, e.g. /t/k7m2qx9wpd. */
   code: z.string().optional(),
   title: z.string().min(1),
   kind: z.enum(["friends", "offsite"]).default("friends"),
