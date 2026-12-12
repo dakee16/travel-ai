@@ -10,6 +10,8 @@ export interface DestinationOption {
 }
 
 export const DESTINATIONS: DestinationOption[] = [
+  { name: "Positano", airport: "NAP", latitude: 40.628, longitude: 14.485 },
+  { name: "Cappadocia", airport: "NAV", latitude: 38.643, longitude: 34.829 },
   { name: "Cancún", airport: "CUN", latitude: 21.1619, longitude: -86.8515 },
   { name: "Cabo San Lucas", airport: "SJD", latitude: 22.8905, longitude: -109.9167 },
   { name: "Puerto Vallarta", airport: "PVR", latitude: 20.6534, longitude: -105.2253 },
@@ -41,3 +43,20 @@ export const DESTINATIONS: DestinationOption[] = [
 /** Common home airports (shared with the WhatsApp chat, which matches city names to them). */
 // Its own entry point: the web build compiles only this file, not the whole shared package.
 export { HOME_AIRPORTS } from "@iko/shared/airports";
+
+export const features = [
+  { name: "Paris", region: "France", photo: "paris" },
+  { name: "Honolulu", region: "Hawaii", photo: "oahu" },
+  { name: "New York City", region: "United States", photo: "new-york" },
+  { name: "Lisbon", region: "Portugal", photo: "lisbon" },
+  { name: "Positano", region: "Italy", photo: "positano" },
+  { name: "Cancún", region: "Mexico", photo: "cancun" },
+  { name: "Cappadocia", region: "Türkiye", photo: "cappadocia" },
+  { name: "Rome", region: "Italy", photo: "rome" },
+  { name: "Miami", region: "United States", photo: "miami" },
+];
+
+export function cover(name: string) {
+  const place = features.find((p) => p.name === name);
+  return place ? "/places/" + place.photo + ".webp" : undefined;
+}

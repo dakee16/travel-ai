@@ -1,11 +1,16 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { colors, glass, radius } from "@iko/ui";
+import "@fontsource-variable/dm-sans/index.css";
+import "@fontsource/instrument-serif/latin-400-italic.css";
 import "./globals.css";
+import "./home.css";
+import { Header } from "@/components/Header";
 
 export const metadata: Metadata = {
   title: "Iko: plan the group trip",
-  description: "Everyone answers privately. Iko comes back with 3 plans that fit the group, with the trade-offs spelled out.",
+  description:
+    "Everyone answers privately. Iko comes back with 3 plans that fit the group, with the trade-offs spelled out.",
 };
 
 export const viewport: Viewport = {
@@ -31,11 +36,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <style dangerouslySetInnerHTML={{ __html: tokens }} />
       </head>
       <body>
-        <div className="backdrop" aria-hidden="true">
-          <span className="a" />
-          <span className="b" />
-          <span className="c" />
-        </div>
+        <Header />
         {children}
       </body>
     </html>
