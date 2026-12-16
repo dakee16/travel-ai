@@ -441,7 +441,6 @@ function Places({
               <button
                 className="place-photo graded"
                 aria-label={"Start a trip to " + f.name}
-                data-cursor={"Plan " + boardLabel(f.name)}
                 onClick={() => pick(f.name)}
               >
                 <Image src={cover(f.name)!} alt="" fill sizes="(max-width: 700px) 78vw, 360px" draggable={false} />

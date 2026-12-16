@@ -107,35 +107,6 @@ body::after {
   transform: none;
 }
 
-/* The cursor tag: a marker label that follows the pointer where something can be dragged or chosen. */
-.cursor-tag {
-  position: fixed;
-  left: 0;
-  top: 0;
-  z-index: 85;
-  pointer-events: none;
-  margin: 18px 0 0 18px;
-  padding: 3px 13px 5px;
-  border-radius: 3px 13px 13px 13px;
-  background: var(--kiiro);
-  color: var(--on-accent);
-  font-family: var(--hand);
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.2;
-  white-space: nowrap;
-  opacity: 0;
-  scale: 0.5;
-  transform-origin: 0 0;
-  transition:
-    opacity 0.2s,
-    scale 0.4s var(--expo);
-}
-.cursor-tag.on {
-  opacity: 1;
-  scale: 1;
-}
-
 /* Buttons */
 [data-magnetic] {
   translate: var(--mx, 0) var(--my, 0);

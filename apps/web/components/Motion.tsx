@@ -8,7 +8,6 @@ import { useEffect } from "react";
  *  - reveals: [data-reveal] gets .in the first time it enters the viewport
  *  - scroll drift: the hero copy lifts away, the globe hangs back, the chat collage separates
  *  - magnets: [data-magnetic] leans toward the pointer
- *  - the cursor tag: [data-cursor="Plan Lisbon"] shows a small label that follows the pointer
  *
  * Scrolling itself is the browser's own, so it stays on the compositor and
  * never waits for scripts. Scroll-linked drift is written straight to
@@ -27,7 +26,6 @@ export function Motion() {
 
   useEffect(() => {
     const root = document.documentElement;
-    const fine = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
     const sync = () => root.classList.toggle("motion", !still());
     sync();
     const watcher = new MutationObserver(sync);
@@ -35,45 +33,9 @@ export function Motion() {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
     media.addEventListener("change", sync);
 
-    // The cursor tag.
-    const tag = document.createElement("div");
-    tag.className = "cursor-tag";
-    tag.setAttribute("aria-hidden", "true");
-    document.body.appendChild(tag);
-    const target = { x: 0, y: 0 };
-    const at = { x: 0, y: 0 };
-    let tagFrame = 0;
-    let shown = false;
-    function follow() {
-      at.x += (target.x - at.x) * 0.22;
-      at.y += (target.y - at.y) * 0.22;
-      tag.style.transform = `translate(${at.x}px, ${at.y}px)`;
-      tagFrame = shown || Math.abs(target.x - at.x) > 0.5 ? requestAnimationFrame(follow) : 0;
-    }
-    function onPointer(e: PointerEvent) {
-      if (e.pointerType !== "mouse" || !root.classList.contains("motion")) return;
-      const host = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-cursor]") : null;
-      target.x = e.clientX;
-      target.y = e.clientY;
-      if (host && !e.buttons) {
-        if (!shown) {
-          at.x = target.x;
-          at.y = target.y;
-        }
-        tag.textContent = host.dataset.cursor ?? "";
-        shown = true;
-      } else shown = false;
-      tag.classList.toggle("on", shown);
-      if (!tagFrame) tagFrame = requestAnimationFrame(follow);
-    }
-    if (fine) window.addEventListener("pointermove", onPointer, { passive: true });
-
     return () => {
       watcher.disconnect();
       media.removeEventListener("change", sync);
-      window.removeEventListener("pointermove", onPointer);
-      cancelAnimationFrame(tagFrame);
-      tag.remove();
     };
   }, []);
 
