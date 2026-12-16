@@ -74,7 +74,7 @@ export function MeetingMap({ travelers, destination, notes = [], ticket, animate
               />
             ) : (
               <g key={i} className="mm-waiting" style={{ "--i": i } as CSSProperties}>
-                <path d={route(r)} strokeWidth={compact ? 3 : 4} strokeDasharray="1 10" style={{ stroke: "var(--ai-soft)" }} />
+                <path d={route(r)} strokeWidth={compact ? 3 : 4} strokeDasharray="1 10" style={{ stroke: "var(--ink-soft)" }} />
                 <path d={`M${x0} ${r.y}H${x0 + 34}`} strokeWidth={compact ? 5 : 6} style={{ stroke: r.color }} />
               </g>
             ),
@@ -88,7 +88,7 @@ export function MeetingMap({ travelers, destination, notes = [], ticket, animate
           strokeDasharray={anyArrived ? undefined : "1 14"}
           pathLength={anyArrived ? 1 : undefined}
           fill="none"
-          style={{ stroke: anyArrived ? "var(--ao)" : "var(--ai-soft)" }}
+          style={{ stroke: anyArrived ? "var(--ao)" : "var(--ink-soft)" }}
         />
         {rows.map((r, i) => (
           <g key={i} className="mm-origin" style={{ "--i": i } as CSSProperties}>
@@ -97,7 +97,7 @@ export function MeetingMap({ travelers, destination, notes = [], ticket, animate
               cy={r.y}
               r={compact ? 6 : 7.5}
               strokeWidth={compact ? 3.5 : 4}
-              style={{ fill: "var(--paper)", stroke: r.color }}
+              style={{ fill: "var(--surface)", stroke: r.color }}
             />
             <text className="mm-name" x={x0 - 20} y={r.from ? r.y - 2 : r.y + 7} textAnchor="end">
               {r.name}
@@ -117,9 +117,9 @@ export function MeetingMap({ travelers, destination, notes = [], ticket, animate
             height={compact ? 40 : 52}
             rx={15}
             strokeWidth={4}
-            style={{ fill: "var(--paper)", stroke: anyArrived ? "var(--ai)" : "var(--ai-soft)" }}
+            style={{ fill: "var(--surface)", stroke: anyArrived ? "var(--ink)" : "var(--ink-soft)" }}
           />
-          <circle cx={xp} cy={ty} r={5} style={{ fill: anyArrived ? "var(--ao)" : "var(--ai-soft)" }} />
+          <circle cx={xp} cy={ty} r={5} style={{ fill: anyArrived ? "var(--ao)" : "var(--ink-soft)" }} />
         </g>
         <g className="mm-dest">
           <circle
@@ -127,9 +127,9 @@ export function MeetingMap({ travelers, destination, notes = [], ticket, animate
             cy={ty}
             r={compact ? 15 : 19}
             strokeWidth={compact ? 5 : 6}
-            style={{ fill: "var(--paper)", stroke: "var(--ai)" }}
+            style={{ fill: "var(--surface)", stroke: "var(--ink)" }}
           />
-          <circle cx={xd} cy={ty} r={compact ? 5 : 6.5} style={{ fill: "var(--ai)" }} />
+          <circle cx={xd} cy={ty} r={compact ? 5 : 6.5} style={{ fill: "var(--ink)" }} />
         </g>
       </svg>
       <span className="mm-iko" style={pct(xp, ty + (compact ? 22 : 30))}>

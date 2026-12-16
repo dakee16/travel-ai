@@ -339,7 +339,7 @@ export function TripPage({ code }: { code: string }) {
       <div className="stack plans-head" style={{ gap: 6, padding: "8px 2px 0" }}>
         <h2>{plans.choice ? "All the plans" : `Your ${plans.plans.length} plans`}</h2>
         <p className="muted">
-          Every plan uses <b style={{ color: "var(--ai)" }}>{plans.dates}</b>, the dates that work for the most
+          Every plan uses <b style={{ color: "var(--ink)" }}>{plans.dates}</b>, the dates that work for the most
           people.
         </p>
         <p className="small muted">

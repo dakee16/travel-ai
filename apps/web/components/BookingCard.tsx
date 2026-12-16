@@ -45,7 +45,7 @@ export function BookingCard({ booking, destination, joined, isOrganizer, onBooke
           {mine.flight ? (
             <>
               <p className="small muted">
-                <b style={{ color: "var(--ai)" }}>
+                <b style={{ color: "var(--ink)" }}>
                   {mine.flight.origin} ⇄ {destination}, round trip
                 </b>
                 . Outbound leaves {mine.flight.depart}, lands {mine.flight.arrive}
@@ -124,7 +124,7 @@ export function BookingCard({ booking, destination, joined, isOrganizer, onBooke
         <ul className="facts">
           {group.map((g) => (
             <li key={g.memberId} className="row spread">
-              <span style={{ color: "var(--ai)" }}>
+              <span style={{ color: "var(--ink)" }}>
                 {g.name}
                 {g.role === "organizer" ? " (organizer)" : ""}
               </span>
@@ -156,7 +156,7 @@ export function BookingCard({ booking, destination, joined, isOrganizer, onBooke
 function BookedToggle(props: { booked: boolean; label: string; doneLabel: string; busy: boolean; onChange: (booked: boolean) => void }) {
   return props.booked ? (
     <span className="row" style={{ gap: 8 }}>
-      <span className="badge" style={{ background: "var(--ao)", color: "var(--ai)" }}>
+      <span className="badge" style={{ background: "var(--ao)", color: "var(--on-accent)" }}>
         ✓ {props.doneLabel}
       </span>
       <button type="button" className="link-btn small" disabled={props.busy} onClick={() => props.onChange(false)}>

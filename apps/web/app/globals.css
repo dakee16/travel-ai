@@ -1,17 +1,18 @@
 /*
- * Iko, "the meeting point".
- * Ink (ai) on sky paper (sora). Iko's line is ao. Anything a person wrote is
- * marker yellow (kiiro) or Sharpie. Chubbo is Iko's voice, Supreme is the
- * interface, Sharpie is the humans.
+ * Iko, "the meeting point", in the dark.
+ * Light ink on Fibonacci Blue neutrals. Iko's line is ao (wheel position 21).
+ * Anything a person wrote is marker kiiro (position 13) or Sharpie. Chubbo is
+ * Iko's voice, Supreme is the interface, Sharpie is the humans. Spacing and
+ * radii are Fibonacci numbers.
  */
 html:root {
-  color-scheme: light;
+  color-scheme: dark;
   scroll-behavior: smooth;
   --display: "Chubbo", "Rockwell", "Roboto Slab", Georgia, serif;
   --sans: "Supreme", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --hand: "Sharpie", "Marker Felt", "Comic Sans MS", cursive;
   --ease: cubic-bezier(0.6, 0, 0.2, 1);
-  --lift: 0 1px 0 var(--rule), 0 18px 32px -22px rgba(31, 42, 104, 0.35);
+  --lift: 0 0 0 1px var(--fib), 0 21px 34px -21px rgba(0, 0, 0, 0.7);
 }
 *,
 *::before,
@@ -38,7 +39,7 @@ input {
 }
 :focus-visible,
 .segment:focus-within {
-  outline: 3px solid var(--ao-deep);
+  outline: 3px solid var(--kiiro);
   outline-offset: 3px;
 }
 svg {
@@ -59,12 +60,12 @@ button:active:not(:disabled) {
   transform: scale(0.98);
 }
 html {
-  background: var(--sora);
+  background: var(--bg);
 }
 html,
 body {
   margin: 0;
-  color: var(--ai);
+  color: var(--ink);
   font-family: var(--sans);
   font-size: 16px;
   line-height: 1.55;
@@ -79,12 +80,12 @@ a {
 }
 ::selection {
   background: var(--kiiro);
-  color: var(--ai);
+  color: var(--on-accent);
 }
 
 /* Layout */
 .frame {
-  width: min(1200px, 88%);
+  width: min(1220px, 89%);
   margin-inline: auto;
 }
 .page {
@@ -113,15 +114,15 @@ a {
 /* Surfaces. A card is quiet paper; tickets and notes carry the personality. */
 .glass,
 .card-paper {
-  background: var(--paper);
-  border: 1.5px solid var(--rule);
+  background: var(--surface);
+  border: 1px solid var(--fib);
   border-radius: var(--r-md);
 }
 .glass.thick {
-  background: var(--paper);
+  background: var(--raised);
 }
 .card {
-  padding: clamp(20px, 3vw, 30px);
+  padding: clamp(21px, 3vw, 34px);
 }
 
 /* Type */
@@ -139,7 +140,7 @@ h1 {
   font-size: 34px;
 }
 h2 {
-  font-size: 23px;
+  font-size: 21px;
 }
 h3 {
   font-size: 18px;
@@ -149,7 +150,7 @@ p {
   text-wrap: pretty;
 }
 .muted {
-  color: var(--ai-soft);
+  color: var(--ink-soft);
 }
 .faint {
   color: var(--faint);
@@ -160,20 +161,20 @@ p {
 .eyebrow {
   font-size: 15px;
   font-weight: 500;
-  color: var(--ai-soft);
+  color: var(--ink-soft);
 }
 .money,
 .price {
   font-family: var(--display);
   font-weight: 700;
-  color: var(--ai);
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 .ai {
-  color: var(--ao-deep);
+  color: var(--ao);
 }
 .done {
-  color: var(--ao-deep);
+  color: var(--ao);
 }
 .booking {
   color: var(--booking);
@@ -228,19 +229,20 @@ a:hover > .go {
 }
 .btn.primary {
   background: var(--ao);
-  color: var(--ai);
-  box-shadow: inset 0 -3px 0 rgba(31, 42, 104, 0.18);
+  color: var(--on-accent);
+  box-shadow: inset 0 -3px 0 rgba(5, 9, 21, 0.25);
 }
 .btn.primary:hover:not(:disabled) {
-  background: #12c4b0;
+  background: #4be6bd;
 }
 .btn.secondary {
-  background: var(--paper);
-  color: var(--ai);
-  border-color: var(--ai);
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--edge);
 }
 .btn.secondary:hover:not(:disabled) {
-  background: var(--sora);
+  background: var(--raised);
+  border-color: var(--ink-soft);
 }
 .btn.small {
   height: 40px;
@@ -260,7 +262,7 @@ a:hover > .go {
   border: 0;
   padding: 0;
   font: inherit;
-  color: var(--ai-soft);
+  color: var(--ink-soft);
   text-decoration: underline;
   text-decoration-color: var(--ao);
   text-decoration-thickness: 2px;
@@ -269,14 +271,14 @@ a:hover > .go {
 }
 .round,
 .trips-btn {
-  background: var(--paper);
-  border: 1.5px solid var(--rule);
+  background: var(--surface);
+  border: 1.5px solid var(--edge);
   height: 42px;
   border-radius: 99px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--ai);
+  color: var(--ink);
 }
 .round {
   width: 42px;
@@ -290,11 +292,12 @@ a:hover > .go {
 }
 .round:hover,
 .trips-btn:hover {
-  border-color: var(--ai);
+  border-color: var(--ink);
 }
 .round[aria-pressed="true"] {
   background: var(--kiiro);
-  border-color: var(--ai);
+  border-color: var(--kiiro);
+  color: var(--on-accent);
 }
 .quiet {
   display: inline-flex;
@@ -305,7 +308,7 @@ a:hover > .go {
   text-decoration: none;
 }
 .quiet:hover {
-  color: var(--ao-deep);
+  color: var(--ao);
 }
 
 /* Forms */
@@ -323,19 +326,19 @@ select.input {
   height: 50px;
   width: 100%;
   border-radius: var(--r-sm);
-  border: 1.5px solid var(--rule);
-  background: var(--paper);
-  color: var(--ai);
+  border: 1.5px solid var(--edge);
+  background: var(--bg);
+  color: var(--ink);
   font: inherit;
-  padding: 0 14px;
+  padding: 0 13px;
   outline: none;
 }
 .input:hover {
-  border-color: var(--ai-soft);
+  border-color: var(--ink-soft);
 }
 .input:focus {
-  border-color: var(--ai);
-  box-shadow: 0 0 0 4px var(--ao-mist);
+  border-color: var(--ao);
+  box-shadow: 0 0 0 3px var(--ao-mist);
 }
 .input::placeholder {
   color: var(--faint);
@@ -346,8 +349,8 @@ select.input {
   font-weight: 700;
 }
 .input option {
-  color: var(--ai);
-  background: var(--paper);
+  color: var(--ink);
+  background: var(--surface);
 }
 .date-pair {
   display: grid;
@@ -367,18 +370,18 @@ select.input {
   min-height: 54px;
   padding: 12px 14px;
   border-radius: var(--r-sm);
-  border: 1.5px solid var(--rule);
-  background: var(--paper);
-  color: var(--ai);
+  border: 1.5px solid var(--edge);
+  background: var(--bg);
+  color: var(--ink);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 .option:hover {
-  border-color: var(--ai-soft);
+  border-color: var(--ink-soft);
 }
 .option[aria-pressed="true"] {
-  border-color: var(--ao-deep);
+  border-color: var(--ao);
   background: var(--ao-mist);
 }
 .tick {
@@ -386,17 +389,17 @@ select.input {
   height: 24px;
   flex: none;
   border-radius: 50%;
-  border: 2.5px solid var(--ai-soft);
+  border: 2.5px solid var(--ink-soft);
   display: grid;
   place-items: center;
   font-size: 13px;
   font-weight: 800;
-  color: var(--ai);
-  background: var(--paper);
+  color: var(--on-accent);
+  background: var(--bg);
 }
 .option[aria-pressed="true"] .tick {
   background: var(--ao);
-  border-color: var(--ai);
+  border-color: var(--ao);
 }
 .chips {
   display: flex;
@@ -407,9 +410,9 @@ select.input {
   height: 40px;
   padding: 0 16px;
   border-radius: 999px;
-  border: 1.5px solid var(--rule);
-  background: var(--paper);
-  color: var(--ai);
+  border: 1.5px solid var(--edge);
+  background: var(--bg);
+  color: var(--ink);
   font: inherit;
   font-size: 15px;
   cursor: pointer;
@@ -417,12 +420,12 @@ select.input {
   align-items: center;
 }
 .chip:hover:not([aria-pressed="true"]) {
-  border-color: var(--ai);
+  border-color: var(--ink);
 }
 .chip[aria-pressed="true"] {
-  background: var(--ai);
-  color: var(--sora);
-  border-color: var(--ai);
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
   font-weight: 700;
 }
 a.chip {
@@ -440,7 +443,7 @@ a.chip {
 }
 input[type="range"] {
   width: 100%;
-  accent-color: var(--ao-deep);
+  accent-color: var(--ao);
   height: 28px;
 }
 .private-note {
@@ -448,8 +451,8 @@ input[type="range"] {
   gap: 8px;
   align-items: flex-start;
   font-size: 14px;
-  color: var(--ai-soft);
-  background: color-mix(in srgb, var(--kiiro) 30%, var(--paper));
+  color: var(--ink-soft);
+  background: color-mix(in srgb, var(--kiiro) 12%, var(--surface));
   padding: 10px 12px;
   border-radius: var(--r-note);
 }
@@ -469,25 +472,24 @@ input[type="range"] {
   place-items: center;
   font-size: 13px;
   font-weight: 800;
-  color: var(--ai);
-  border: 3px solid var(--paper);
+  color: var(--on-accent);
+  border: 3px solid var(--surface);
   margin-left: -8px;
-  box-shadow: 0 0 0 1.5px var(--ai);
 }
 .avatar.waiting {
-  background: var(--paper) !important;
-  color: var(--ai-soft);
-  box-shadow: 0 0 0 1.5px var(--ai-soft);
+  background: var(--surface) !important;
+  color: var(--ink-soft);
+  box-shadow: 0 0 0 1.5px var(--ink-soft);
   border-style: dashed;
-  border-color: var(--ai-soft);
+  border-color: var(--ink-soft);
   border-width: 2px;
 }
 .progress {
   height: 8px;
   border-radius: 999px;
-  background: var(--sora);
+  background: var(--bg);
   overflow: hidden;
-  border: 1.5px solid var(--rule);
+  border: 1px solid var(--fib);
 }
 .progress > span {
   display: block;
@@ -501,7 +503,7 @@ input[type="range"] {
 .ticket {
   --notch-at: 50%;
   position: relative;
-  background: var(--paper);
+  background: var(--raised);
   border-radius: var(--r-ticket);
   -webkit-mask:
     radial-gradient(circle 11px at 0 var(--notch-at), #0000 97%, #000) left / 51% 100% no-repeat,
@@ -520,7 +522,7 @@ input[type="range"] {
 .ticket-kicker {
   font-size: 14px;
   font-weight: 700;
-  color: var(--ao-deep);
+  color: var(--ao);
 }
 .ticket .price {
   font-size: 34px;
@@ -530,15 +532,14 @@ input[type="range"] {
   font-size: 15px;
   font-family: var(--sans);
   font-weight: 500;
-  color: var(--ai-soft);
+  color: var(--ink-soft);
 }
 
 /* Plans */
 .plan-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
-  gap: 18px;
-  filter: drop-shadow(0 1.5px 0 var(--rule)) drop-shadow(0 16px 22px rgba(31, 42, 104, 0.09));
+  gap: 21px;
 }
 .plan {
   --notch-at: 70px;
@@ -552,7 +553,7 @@ input[type="range"] {
   gap: 10px;
   height: 70px;
   padding: 0 24px;
-  border-bottom: 2.5px dashed var(--rule);
+  border-bottom: 2.5px dashed var(--edge);
 }
 .plan-letter {
   display: flex;
@@ -584,13 +585,13 @@ input[type="range"] {
 .plan.mine .plan-letter b,
 .plan.chosen .plan-letter b {
   background: var(--ao);
-  border-color: var(--ai);
+  color: var(--on-accent);
 }
 .plan h3 {
   font-size: 22px;
 }
 .plan .price {
-  font-size: 44px;
+  font-size: 55px;
   line-height: 1;
   letter-spacing: -0.02em;
 }
@@ -609,11 +610,12 @@ input[type="range"] {
   border-radius: 999px;
   font-size: 13px;
   font-weight: 700;
-  background: var(--sora);
-  color: var(--ai);
+  background: var(--bg);
+  color: var(--ink);
 }
 .badge.lead {
   background: var(--ao);
+  color: var(--on-accent);
 }
 .facts {
   margin: 0;
@@ -623,10 +625,10 @@ input[type="range"] {
   flex-direction: column;
   gap: 7px;
   font-size: 15px;
-  color: var(--ai-soft);
+  color: var(--ink-soft);
 }
 .facts b {
-  color: var(--ai);
+  color: var(--ink);
 }
 .facts li.row {
   gap: 12px;
@@ -645,7 +647,7 @@ input[type="range"] {
 }
 .iko-note b {
   font-family: var(--display);
-  color: var(--ao-deep);
+  color: var(--ao);
 }
 .divider {
   height: 0;
@@ -658,17 +660,17 @@ input[type="range"] {
   padding: 13px 16px;
   border-radius: var(--r-sm);
   font-size: 15px;
-  border: 1.5px solid var(--rule);
-  border-left: 6px solid var(--ai-soft);
-  background: var(--paper);
+  border: 1px solid var(--fib);
+  border-left: 5px solid var(--ink-soft);
+  background: var(--surface);
 }
 .notice.warn {
   border-left-color: var(--kiiro);
-  background: color-mix(in srgb, var(--kiiro) 14%, var(--paper));
+  background: color-mix(in srgb, var(--kiiro) 14%, var(--surface));
 }
 .notice.error {
   border-left-color: var(--beni);
-  color: #8e1a2c;
+  color: #ffa3a4;
 }
 .notice.ok {
   border-left-color: var(--ao);
@@ -683,7 +685,7 @@ input[type="range"] {
   min-width: 0;
   flex: 1;
   padding: 10px 14px;
-  background: var(--sora);
+  background: var(--bg);
   border-radius: var(--r-sm);
 }
 
@@ -703,17 +705,17 @@ input[type="range"] {
 
 /* Booking */
 .booking-card {
-  border: 2.5px solid var(--ai);
-  box-shadow: 6px 6px 0 var(--ao);
+  border: 1.5px solid var(--ao);
+  box-shadow: 8px 8px 0 var(--fib);
 }
 .booking-part {
-  padding: 16px;
+  padding: 13px;
   border-radius: var(--r-sm);
-  border: 1.5px solid var(--rule);
-  background: var(--sora);
+  border: 1px solid var(--fib);
+  background: var(--bg);
 }
 a.btn.booking {
-  color: var(--ai);
+  color: var(--ink);
 }
 
 /* Trip / Expenses tabs */
@@ -729,15 +731,15 @@ a.btn.booking {
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: var(--ai-soft);
+  color: var(--ink-soft);
   font: inherit;
   font-weight: 700;
   cursor: pointer;
 }
 .tab[aria-pressed="true"],
 .tab[aria-selected="true"] {
-  background: var(--ai);
-  color: var(--sora);
+  background: var(--ink);
+  color: var(--bg);
 }
 
 /* Expenses */
@@ -777,7 +779,7 @@ a.btn.booking {
   align-items: center;
 }
 .card.nudge {
-  border-color: var(--ao-deep);
+  border-color: var(--ao);
   box-shadow: 0 0 0 4px var(--ao-mist);
 }
 
@@ -798,8 +800,8 @@ a.btn.booking {
 .site-header {
   position: relative;
   z-index: 4;
-  border-bottom: 1.5px solid var(--rule);
-  background: var(--sora);
+  border-bottom: 1px solid var(--fib);
+  background: var(--bg);
 }
 .site-header.over {
   position: absolute;
@@ -823,7 +825,7 @@ a.btn.booking {
   line-height: 1;
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: var(--ai);
+  color: var(--ink);
 }
 .logo span {
   transform: translateY(-2px);
@@ -843,7 +845,7 @@ nav a {
   padding: 10px 0;
 }
 nav a:hover {
-  color: var(--ao-deep);
+  color: var(--ao);
 }
 nav a[aria-current]:after {
   content: "";
@@ -855,7 +857,7 @@ nav a[aria-current]:after {
   margin-left: -4px;
   border-radius: 9px;
   background: var(--ao);
-  box-shadow: 0 0 0 2px var(--ai);
+  box-shadow: 0 0 0 2px var(--ink);
 }
 .mobile-menu {
   display: none;
@@ -868,23 +870,23 @@ html:has(dialog[open]) {
 .modal {
   width: min(520px, 94vw);
   border-radius: 24px;
-  background: var(--paper);
+  background: var(--surface);
   padding: 0;
-  color: var(--ai);
-  border: 2px solid var(--ai);
+  color: var(--ink);
+  border: 1.5px solid var(--edge);
   max-height: 90dvh;
   box-shadow: 8px 8px 0 var(--ao);
   animation: appear 0.25s ease-out;
 }
 .modal::backdrop {
-  background: rgba(31, 42, 104, 0.45);
+  background: rgba(5, 9, 21, 0.72);
 }
 .modal-head {
   padding: 20px 26px;
-  border-bottom: 2px dashed var(--rule);
+  border-bottom: 2px dashed var(--fib);
   position: sticky;
   top: 0;
-  background: var(--paper);
+  background: var(--surface);
   z-index: 2;
 }
 .modal-head .round,
@@ -918,7 +920,7 @@ html:has(dialog[open]) {
   flex-direction: column;
   gap: 4px;
   font-size: 14px;
-  color: var(--ai-soft);
+  color: var(--ink-soft);
   font-weight: 600;
 }
 .date-pair > svg,
@@ -940,7 +942,7 @@ html:has(dialog[open]) {
   font-size: 15px;
 }
 .dates .quiet {
-  color: var(--ao-deep);
+  color: var(--ao);
   align-self: flex-start;
   padding-block: 5px;
 }
@@ -955,7 +957,7 @@ html:has(dialog[open]) {
 .settings-layout aside {
   padding: 20px 13px;
   border-right: 2px dashed var(--rule);
-  background: var(--sora);
+  background: var(--bg);
 }
 .settings-layout aside button {
   padding: 11px 13px;
@@ -963,17 +965,17 @@ html:has(dialog[open]) {
   display: flex;
   align-items: center;
   gap: 12px;
-  color: var(--ai-soft);
+  color: var(--ink-soft);
   width: 100%;
   font-weight: 600;
 }
 .settings-layout aside button[aria-pressed="true"] {
-  background: var(--paper);
-  color: var(--ai);
-  box-shadow: inset 0 0 0 1.5px var(--ai);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
 }
 .settings-layout aside button:hover {
-  color: var(--ai);
+  color: var(--ink);
 }
 .settings-layout form {
   padding: 28px;
@@ -990,27 +992,28 @@ html:has(dialog[open]) {
   border-top: 2px dashed var(--rule);
 }
 .switch {
-  background: var(--rule);
+  background: var(--fib);
   padding: 3px;
-  border-radius: 20px;
-  width: 46px;
-  box-shadow: inset 0 0 0 1.5px var(--ai-soft);
+  border-radius: 21px;
+  width: 47px;
+  box-shadow: inset 0 0 0 1.5px var(--edge);
 }
 .switch:after {
   content: "";
-  background: var(--paper);
+  background: var(--ink);
   display: block;
   width: 20px;
   height: 20px;
   border-radius: 50%;
   transition: transform 0.2s;
-  box-shadow: 0 0 0 1.5px var(--ai);
+  box-shadow: 0 0 0 1.5px var(--ink);
 }
 .switch[aria-checked="true"] {
   background: var(--ao);
 }
 .switch[aria-checked="true"]:after {
-  transform: translateX(20px);
+  transform: translateX(21px);
+  background: var(--on-accent);
 }
 .trip-link {
   display: flex;
@@ -1026,11 +1029,11 @@ html:has(dialog[open]) {
   margin-left: auto;
 }
 .trip-link:hover {
-  background: var(--sora);
+  background: var(--raised);
 }
 .trip-link small {
   display: block;
-  color: var(--ai-soft);
+  color: var(--ink-soft);
 }
 .mini {
   display: grid;
@@ -1049,7 +1052,7 @@ html:has(dialog[open]) {
   text-align: center;
 }
 .empty svg {
-  color: var(--ao-deep);
+  color: var(--ao);
   width: 32px;
   height: 32px;
 }
@@ -1058,7 +1061,7 @@ html:has(dialog[open]) {
   margin: 12px 0 6px;
 }
 .empty p {
-  color: var(--ai-soft);
+  color: var(--ink-soft);
 }
 @keyframes appear {
   from {
@@ -1083,14 +1086,14 @@ html:has(dialog[open]) {
   font-family: var(--hand);
   font-size: 30px;
   font-weight: 600;
-  fill: var(--ai);
+  fill: var(--ink);
 }
 .mm-code {
   font-family: var(--sans);
   font-weight: 700;
   font-size: 16px;
   letter-spacing: 0.06em;
-  fill: var(--ai-soft);
+  fill: var(--ink-soft);
 }
 .compact .mm-name {
   font-size: 27px;
@@ -1106,7 +1109,7 @@ html:has(dialog[open]) {
   font-family: var(--display);
   font-weight: 700;
   font-size: clamp(13px, 1.4vw, 18px);
-  color: var(--ao-deep);
+  color: var(--ao);
   line-height: 1;
 }
 .mm-dest-label {
@@ -1123,7 +1126,7 @@ html:has(dialog[open]) {
   font-family: var(--sans);
   font-size: 13px;
   letter-spacing: 0.08em;
-  color: var(--ai-soft);
+  color: var(--ink-soft);
   margin-top: 5px;
 }
 .compact .mm-dest-label {
@@ -1131,10 +1134,10 @@ html:has(dialog[open]) {
 }
 .mm-note {
   transform: translate(-50%, -100%);
-  background: var(--paper);
-  border: 2px solid var(--ai);
+  background: var(--surface);
+  border: 1.5px solid var(--edge);
   border-radius: 999px;
-  padding: 4px 13px;
+  padding: 3px 13px;
   font-family: var(--display);
   font-weight: 500;
   font-size: clamp(11px, 1.15vw, 14px);
@@ -1142,7 +1145,7 @@ html:has(dialog[open]) {
 }
 .mm-ticket {
   transform: translateX(-62%);
-  filter: drop-shadow(0 1.5px 0 var(--rule)) drop-shadow(0 18px 24px rgba(31, 42, 104, 0.18));
+  filter: drop-shadow(0 21px 21px rgba(0, 0, 0, 0.55));
 }
 .meeting-map.animate .mm-lines path[pathLength] {
   stroke-dasharray: 1;
@@ -1213,10 +1216,10 @@ html:has(dialog[open]) {
   grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
   gap: clamp(20px, 4vw, 48px);
   align-items: center;
-  background: var(--paper);
-  border: 2px solid var(--ai);
+  background: var(--surface);
+  border: 1px solid var(--fib);
   border-radius: var(--r-xl);
-  padding: clamp(20px, 3.5vw, 40px);
+  padding: clamp(21px, 3.5vw, 34px);
   box-shadow: 8px 8px 0 var(--ao);
 }
 .trip-banner-copy {
@@ -1250,8 +1253,8 @@ html:has(dialog[open]) {
   gap: 4px;
   padding: 4px;
   border-radius: 999px;
-  background: var(--paper);
-  border: 1.5px solid var(--rule);
+  background: var(--surface);
+  border: 1px solid var(--fib);
 }
 .trip-tabs button {
   display: flex;
@@ -1260,12 +1263,12 @@ html:has(dialog[open]) {
   padding: 0 18px;
   height: 42px;
   border-radius: 999px;
-  color: var(--ai-soft);
+  color: var(--ink-soft);
   font-weight: 700;
 }
 .trip-tabs button[aria-pressed="true"] {
-  background: var(--ai);
-  color: var(--sora);
+  background: var(--ink);
+  color: var(--bg);
 }
 .trip-grid {
   display: grid;
@@ -1331,10 +1334,10 @@ html:has(dialog[open]) {
     transform: none;
     width: 220px;
     padding: 12px 22px;
-    background: var(--paper);
-    border: 2px solid var(--ai);
-    border-radius: 18px;
-    box-shadow: 6px 6px 0 var(--ao);
+    background: var(--surface);
+    border: 1.5px solid var(--edge);
+    border-radius: 21px;
+    box-shadow: 5px 5px 0 var(--ao);
   }
   nav a[aria-current]:after {
     display: none;

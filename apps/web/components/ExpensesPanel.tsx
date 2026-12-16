@@ -116,7 +116,7 @@ export function ExpensesPanel({ trip, token, meId }: Props) {
               return (
                 <li key={key} className="settle-row">
                   <div className="row spread wrap">
-                    <span style={{ color: "var(--ai)" }}>
+                    <span style={{ color: "var(--ink)" }}>
                       {t.from === meId ? "You pay" : `${t.fromName} pays`} {t.to === meId ? "you" : t.toName}{" "}
                       <b className="money">{t.formatted}</b>
                     </span>

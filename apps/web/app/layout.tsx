@@ -19,9 +19,9 @@ export const viewport: Viewport = {
 
 /** Design tokens from @iko/ui as CSS variables, so the app and site share one palette. */
 const tokens = `:root{
-  --ai:${palette.ai};--ai-soft:${palette.aiSoft};--faint:${colors.textFaint};
-  --ao:${palette.ao};--ao-deep:${palette.aoDeep};--ao-mist:${palette.aoMist};
-  --sora:${palette.sora};--paper:${palette.paper};--kiiro:${palette.kiiro};--beni:${palette.beni};--rule:${palette.rule};
+  --bg:${palette.deep};--surface:${palette.surface};--raised:${palette.raised};--fib:${palette.fib};--edge:${palette.edge};
+  --ink:${palette.ink};--ink-soft:${palette.inkSoft};--faint:${palette.faint};--on-accent:${colors.onAccent};
+  --ao:${palette.ao};--ao-mist:${palette.aoMist};--kiiro:${palette.kiiro};--beni:${palette.beni};--rule:${palette.fib};
   --money:${colors.accent.money};--booking:${colors.accent.booking};
   ${lineColors.map((c, i) => `--line-${i}:${c};`).join("")}
   --r-note:${radius.note}px;--r-sm:${radius.sm}px;--r-md:${radius.md}px;--r-ticket:${radius.ticket}px;--r-xl:${radius.xl}px;

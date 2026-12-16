@@ -7,16 +7,23 @@ import { useSearchParams } from "next/navigation";
 import { DESTINATIONS, cover, features } from "@/lib/destinations";
 import { savePreferences, usePreferences } from "@/lib/preferences";
 import { Go, Mark, Station } from "@/components/brand";
+import dynamic from "next/dynamic";
 import { MeetingMap } from "@/components/MeetingMap";
+
+const FlowGraph = dynamic(() => import("@/components/FlowGraph").then((m) => m.FlowGraph), {
+  ssr: false,
+  loading: () => <div className="flow" aria-hidden="true" />,
+});
 import { StartTripForm } from "@/components/StartTripForm";
 
 const crew = [
-  { name: "Maya", from: "JFK", arrived: true },
-  { name: "Sam", from: "ORD", arrived: true },
-  { name: "Priya", from: "ATL", arrived: true },
-  { name: "Leo", from: "LAX", arrived: true },
-  { name: "Ana", from: "MIA", arrived: true },
+  { name: "Maya", from: "JFK", arrived: true, said: "Free Apr 10–14 and 17–21. Wants a beach." },
+  { name: "Sam", from: "ORD", arrived: true, said: "Free Apr 10–14. Budget: only Iko sees it." },
+  { name: "Priya", from: "ATL", arrived: true, said: "Free Apr 10–14. Nonstop, please." },
+  { name: "Leo", from: "LAX", arrived: true, said: "Free Apr 10–14 and 17–21. Quiet nights." },
+  { name: "Ana", from: "MIA", arrived: true, said: "Free Apr 3–7 and 10–14. Her own bed." },
 ];
+const heroNotes = ["Everyone’s free Apr 10–14", "Under all five budgets"];
 
 const chatter = [
   { who: "Sam", text: "ok but who is actually booking this", tilt: -2 },
@@ -25,6 +32,16 @@ const chatter = [
   { who: "Ana", text: "wait which airport are we flying from", tilt: 2 },
   { who: "Maya", text: "lisbon??? or cancún", tilt: -1.5 },
 ];
+
+const heroTicket = (
+  <div className="ticket ticket-sm">
+    <span className="ticket-kicker">Plan B, best fit</span>
+    <strong className="price">
+      $812<small> each</small>
+    </strong>
+    <span className="small">4 nights in Alfama, flights included</span>
+  </div>
+);
 
 function SavedPlace({ select }: { select: (name: string) => void }) {
   const name = useSearchParams().get("place");
@@ -59,7 +76,7 @@ export default function Home() {
         <SavedPlace select={setPlace} />
       </Suspense>
 
-      <section className="hero grain dawn">
+      <section className="hero">
         <div className="frame hero-grid">
           <div className="hero-copy">
             <h1>The one in the group who actually plans the trip.</h1>
@@ -77,19 +94,19 @@ export default function Home() {
             </div>
             <p className="fine">Free. No accounts. Nobody’s budget is ever shown to the group.</p>
           </div>
-          <MeetingMap
-            animate
+          <FlowGraph
             travelers={crew}
             destination={{ name: "Lisbon", code: "LIS" }}
-            notes={["Everyone’s free Apr 10–14", "Under all five budgets"]}
-            ticket={
-              <div className="ticket ticket-sm">
-                <span className="ticket-kicker">Plan B, best fit</span>
-                <strong className="price">
-                  $812<small> each</small>
-                </strong>
-                <span className="small">4 nights in Alfama, flights included</span>
-              </div>
+            notes={heroNotes}
+            ticket={heroTicket}
+            fallback={
+              <MeetingMap
+                animate
+                travelers={crew}
+                destination={{ name: "Lisbon", code: "LIS" }}
+                notes={heroNotes}
+                ticket={heroTicket}
+              />
             }
           />
         </div>
@@ -223,7 +240,7 @@ export default function Home() {
         </ul>
       </section>
 
-      <section id="plan" className="start-section grain dusk" aria-labelledby="start-title">
+      <section id="plan" className="start-section" aria-labelledby="start-title">
         <div className="frame">
           <h2 id="start-title">Where’s the group going?</h2>
           <p className="start-sub">Pick a place and a few date ideas. You’ll get one link to drop in the group chat.</p>

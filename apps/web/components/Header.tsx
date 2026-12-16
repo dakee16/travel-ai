@@ -306,7 +306,7 @@ function SettingsPanel({ close }: { close: () => void }) {
             <>
               <div className="row spread">
                 <span>Theme</span>
-                <span className="badge">Light</span>
+                <span className="badge">Dark</span>
               </div>
               <div className="divider" />
               <div className="row spread">
