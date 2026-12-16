@@ -120,7 +120,7 @@ export default function Home() {
             <a className="btn primary big" href="#plan" data-magnetic>
               <Go /> Start a trip
             </a>
-            <a className="text-link" href="#whatsapp">
+            <a className="text-link" href="#plan">
               Or text Iko on WhatsApp
             </a>
           </div>
