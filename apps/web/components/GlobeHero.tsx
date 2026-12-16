@@ -27,7 +27,11 @@ interface Props {
 }
 
 const DOTS = 15000;
-const PER_TRAVELER = 240;
+const STRANDS = 3;
+const BEADS = 128;
+const DUST = 70;
+const PER_TRAVELER = STRANDS * BEADS + DUST;
+const SPEED = 0.11;
 const SAMPLES = 220;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 
@@ -48,7 +52,8 @@ function landAt(lat: number, lon: number, bits: Uint8Array) {
  * The hero globe. Dots sit on a Fibonacci (golden-angle) lattice; land comes
  * from Natural Earth. Each friend's line lifts off from their home airport,
  * meets at Iko floating over the Atlantic, and Iko's line lands in the
- * destination. Drag to spin it; hover a name to follow that person's line;
+ * destination, as strands of small dots winding around each line. Drag to
+ * spin it; hover a name to follow that person's line;
  * hover Iko to watch it work faster.
  */
 export function GlobeHero({ travelers, destination, meet, notes, ticket, fallback }: Props) {
@@ -223,16 +228,33 @@ export function GlobeHero({ travelers, destination, meet, notes, ticket, fallbac
         a[i * 3 + 2]! + (a[i * 3 + 5]! - a[i * 3 + 2]!) * k,
       );
     };
+    // Each line is a hairline with a comet of light running along it, at the same pace as its dots.
+    const lineMaterial = (color: THREE.Color, comets: number, offset: number) =>
+      keep(
+        new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          uniforms: { uColor: { value: color }, uTime: { value: 0 }, uOpacity: { value: 1 }, uComets: { value: comets }, uOffset: { value: offset } },
+          vertexShader: `varying float vU; void main() { vU = uv.x; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+          fragmentShader: `uniform vec3 uColor; uniform float uTime; uniform float uOpacity; uniform float uComets; uniform float uOffset; varying float vU;
+            void main() {
+              float comet = pow(fract((vU - uTime) * uComets + uOffset), 11.0);
+              gl_FragColor = vec4(mix(uColor, vec3(1.0), comet * 0.55), (0.26 + 0.74 * comet) * uOpacity);
+              #include <colorspace_fragment>
+            }`,
+        }),
+      );
     const tubes: THREE.TubeGeometry[] = [];
     const tubeMats = routes.map((c, i) => {
-      const m = keep(new THREE.MeshBasicMaterial({ color: colors[i], transparent: true, opacity: 0.3, depthWrite: false }));
-      const g = keep(new THREE.TubeGeometry(c, 90, 0.0032, 6));
+      const m = lineMaterial(colors[i]!, 2, i * 0.37);
+      const g = keep(new THREE.TubeGeometry(c, 120, 0.0021, 6));
       tubes.push(g);
       globe.add(new THREE.Mesh(g, m));
       return m;
     });
-    const trunkTube = keep(new THREE.TubeGeometry(trunk, 90, 0.007, 8));
-    globe.add(new THREE.Mesh(trunkTube, keep(new THREE.MeshBasicMaterial({ color: ao, transparent: true, opacity: 0.45, depthWrite: false }))));
+    const trunkTube = keep(new THREE.TubeGeometry(trunk, 120, 0.0034, 8));
+    const trunkMat = lineMaterial(ao, 3, 0);
+    globe.add(new THREE.Mesh(trunkTube, trunkMat));
     // The lines are drawn in: homes to Iko first, then Iko's line on to the destination.
     const drawTo = (g: THREE.TubeGeometry, part: number) => {
       const total = g.index!.count;
@@ -259,20 +281,32 @@ export function GlobeHero({ travelers, destination, meet, notes, ticket, fallbac
     globe.add(meetCore);
     void destRing;
 
-    // Particles riding the routes.
+    // What rides the lines: small hard-edged dots, the same kind the globe is made of. Each friend's answers
+    // are three strands of beads that wind around their line, swell, and pinch together at Iko. All fifteen
+    // strands then braid into Iko's line. A little loose dust around them keeps it from looking mechanical.
     const n = travelers.length;
     const count = n * PER_TRAVELER;
+    const frames = curves.map((c) => c.computeFrenetFrames(SAMPLES, false));
     const pos = new Float32Array(count * 3);
     const col = new Float32Array(count * 3);
     const alpha = new Float32Array(count);
     const size = new Float32Array(count);
-    const seed = Array.from({ length: count }, (_, k) => ({
-      g: Math.floor(k / PER_TRAVELER),
-      phase: Math.random() * 2,
-      speed: 0.12 + Math.random() * 0.07,
-      j: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(2),
-      s: 0.7 + Math.random() * 1.1,
-    }));
+    const seed = Array.from({ length: count }, (_, k) => {
+      const g = Math.floor(k / PER_TRAVELER);
+      const j = k % PER_TRAVELER;
+      const bead = j < STRANDS * BEADS;
+      const strand = bead ? Math.floor(j / BEADS) : 0;
+      return {
+        g,
+        bead,
+        phase: bead ? ((j % BEADS) / BEADS) * 2 + strand * 0.007 : Math.random() * 2,
+        speed: SPEED * (bead ? 1 : 0.75 + Math.random() * 0.6),
+        angle: bead ? ((strand / STRANDS + g / (n * STRANDS)) * Math.PI * 2) : Math.random() * Math.PI * 2,
+        reach: bead ? 1 : 0.35 + Math.random() * 1.5,
+        s: bead ? 1 : 0.42 + Math.random() * 0.33,
+        tw: Math.random() * Math.PI * 2,
+      };
+    });
     const pGeom = keep(new THREE.BufferGeometry());
     pGeom.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     pGeom.setAttribute("color", new THREE.BufferAttribute(col, 3));
@@ -284,21 +318,25 @@ export function GlobeHero({ travelers, destination, meet, notes, ticket, fallbac
         depthWrite: false,
         blending: THREE.AdditiveBlending,
         vertexColors: true,
-        uniforms: { uScale: { value: 1 } },
+        uniforms: { uScale: { value: 1 }, uMin: { value: 1 } },
         vertexShader: `
-          attribute float aAlpha; attribute float aSize; varying vec3 vColor; varying float vAlpha; uniform float uScale;
+          attribute float aAlpha; attribute float aSize; varying vec3 vColor; varying float vAlpha; varying float vPx;
+          uniform float uScale; uniform float uMin;
           void main() {
             vColor = color; vAlpha = aAlpha;
             vec4 mv = modelViewMatrix * vec4(position, 1.0);
-            gl_PointSize = aSize * uScale / -mv.z;
+            vPx = max(aSize * uScale / -mv.z, uMin);
+            gl_PointSize = vPx;
             gl_Position = projectionMatrix * mv;
           }`,
         fragmentShader: `
-          varying vec3 vColor; varying float vAlpha;
+          varying vec3 vColor; varying float vAlpha; varying float vPx;
           void main() {
             float d = length(gl_PointCoord - 0.5);
-            float a = smoothstep(0.5, 0.0, d);
-            gl_FragColor = vec4(vColor, a * a * vAlpha);
+            float disc = 1.0 - smoothstep(0.5 - 1.1 / vPx, 0.5, d);
+            if (disc <= 0.0) discard;
+            gl_FragColor = vec4(vColor, disc * vAlpha);
+            #include <colorspace_fragment>
           }`,
       }),
     );
@@ -330,7 +368,8 @@ export function GlobeHero({ travelers, destination, meet, notes, ticket, fallbac
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       dotMat.uniforms.uScale!.value = h * renderer.getPixelRatio() * 0.0135;
-      pMat.uniforms.uScale!.value = h * renderer.getPixelRatio() * 0.017;
+      pMat.uniforms.uScale!.value = Math.max(h, 700) * renderer.getPixelRatio() * 0.0088;
+      pMat.uniforms.uMin!.value = renderer.getPixelRatio() * 1.3;
     }
 
     function step(dt: number, still: boolean) {
@@ -348,20 +387,29 @@ export function GlobeHero({ travelers, destination, meet, notes, ticket, fallbac
         const u = (p.phase + clock * p.speed) % 2;
         const onTrunk = u >= 1;
         const t = onTrunk ? u - 1 : u;
-        at(onTrunk ? n : p.g, t, v);
-        const spread = onTrunk ? 0.006 + 0.01 * Math.sin(t * Math.PI) : 0.028 * Math.pow(1 - t, 0.9) + 0.004;
-        v.addScaledVector(p.j, spread);
+        const c = onTrunk ? n : p.g;
+        at(c, t, v);
+        // Wind around the line: no width at either end, widest in the middle.
+        const frame = frames[c]!;
+        const fi = Math.min(SAMPLES, Math.round(t * SAMPLES));
+        const swell = Math.pow(Math.max(0, Math.sin(Math.PI * t)), 0.8);
+        const r = (onTrunk ? 0.0125 : 0.02) * swell * p.reach + (p.bead ? 0 : 0.0015);
+        const th = p.angle + u * 13 - clock * 0.45;
+        v.addScaledVector(frame.normals[fi]!, Math.cos(th) * r).addScaledVector(frame.binormals[fi]!, Math.sin(th) * r);
         v.toArray(pos, k * 3);
-        tmp.copy(colors[p.g]!).lerp(ao, THREE.MathUtils.smoothstep(u, 0.88, 1.12));
+        tmp.copy(colors[p.g]!).lerp(ao, THREE.MathUtils.smoothstep(u, 0.9, 1.08));
         tmp.toArray(col, k * 3);
-        let al = onTrunk ? 1 - THREE.MathUtils.smoothstep(t, 0.92, 1) : Math.min(1, t * 14) * 0.95;
+        // Light runs down the strands a little faster than the beads themselves.
+        const wave = 0.5 + 0.5 * Math.sin((u * 4 - clock * 0.75) * Math.PI * 2 + p.g * 1.3);
+        let al = p.bead ? 0.42 + 0.58 * wave * wave : 0.3 + 0.22 * Math.sin(clock * 2.1 + p.tw);
+        al *= onTrunk ? 1 - THREE.MathUtils.smoothstep(t, 0.95, 1) : Math.min(1, t * 24);
         if (u > intro * 2.05) al = 0;
         let sz = p.s;
         if (f >= 0) {
           if (p.g === f) {
-            al = Math.min(1, al * 1.4);
-            sz *= 1.5;
-          } else al *= onTrunk ? 0.35 : 0.1;
+            al = Math.min(1, al * 1.5);
+            sz *= 1.35;
+          } else al *= onTrunk ? 0.3 : 0.08;
         }
         alpha[k] = al;
         size[k] = sz;
@@ -370,7 +418,11 @@ export function GlobeHero({ travelers, destination, meet, notes, ticket, fallbac
       pGeom.attributes.color!.needsUpdate = true;
       pGeom.attributes.aAlpha!.needsUpdate = true;
       pGeom.attributes.aSize!.needsUpdate = true;
-      tubeMats.forEach((m, i) => (m.opacity = f < 0 ? 0.3 : i === f ? 0.85 : 0.08));
+      tubeMats.forEach((m, i) => {
+        m.uniforms.uOpacity!.value = f < 0 ? 1 : i === f ? 1.6 : 0.25;
+        m.uniforms.uTime!.value = clock * SPEED;
+      });
+      trunkMat.uniforms.uTime!.value = clock * SPEED;
 
       const idle = performance.now() - lastInput > 2600;
       if (idle && !still) {
@@ -501,7 +553,7 @@ export function GlobeHero({ travelers, destination, meet, notes, ticket, fallbac
   const n = travelers.length;
   return (
     <div className="globe" ref={host}>
-      <div className="gl-canvas" data-cursor="Drag" role="img" aria-label={`${n} friends' lines leave their home airports, meet at Iko over the Atlantic and land in ${destination.name}`} />
+      <div className="gl-canvas" role="img" aria-label={`${n} friends' lines leave their home airports, meet at Iko over the Atlantic and land in ${destination.name}`} />
       {travelers.map((t, i) => (
         <button
           key={t.name}

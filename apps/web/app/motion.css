@@ -1572,3 +1572,8 @@ html.motion:not(.seen) .intro {
     display: none !important;
   }
 }
+
+/* While you follow one person's line, Iko's label steps aside so their words have the space. */
+.globe:has(.gl-city.on) .gl-iko {
+  visibility: hidden;
+}
