@@ -10,19 +10,21 @@ import { Go, Mark, Station } from "@/components/brand";
 import dynamic from "next/dynamic";
 import { MeetingMap } from "@/components/MeetingMap";
 
-const FlowGraph = dynamic(() => import("@/components/FlowGraph").then((m) => m.FlowGraph), {
+const GlobeHero = dynamic(() => import("@/components/GlobeHero").then((m) => m.GlobeHero), {
   ssr: false,
-  loading: () => <div className="flow" aria-hidden="true" />,
+  loading: () => <div className="globe" aria-hidden="true" />,
 });
 import { StartTripForm } from "@/components/StartTripForm";
 
 const crew = [
-  { name: "Maya", from: "JFK", arrived: true, said: "Free Apr 10–14 and 17–21. Wants a beach." },
-  { name: "Sam", from: "ORD", arrived: true, said: "Free Apr 10–14. Budget: only Iko sees it." },
-  { name: "Priya", from: "ATL", arrived: true, said: "Free Apr 10–14. Nonstop, please." },
-  { name: "Leo", from: "LAX", arrived: true, said: "Free Apr 10–14 and 17–21. Quiet nights." },
-  { name: "Ana", from: "MIA", arrived: true, said: "Free Apr 3–7 and 10–14. Her own bed." },
+  { name: "Maya", from: "JFK", lat: 40.64, lon: -73.78, side: "a" as const, arrived: true, said: "Free Apr 10–14 and 17–21. Wants a beach." },
+  { name: "Sam", from: "ORD", lat: 41.98, lon: -87.9, side: "l" as const, arrived: true, said: "Free Apr 10–14. Budget: only Iko sees it." },
+  { name: "Priya", from: "ATL", lat: 33.64, lon: -84.43, side: "l" as const, arrived: true, said: "Free Apr 10–14. Nonstop, please." },
+  { name: "Leo", from: "LAX", lat: 33.94, lon: -118.41, side: "l" as const, arrived: true, said: "Free Apr 10–14 and 17–21. Quiet nights." },
+  { name: "Ana", from: "MIA", lat: 25.79, lon: -80.29, side: "b" as const, arrived: true, said: "Free Apr 3–7 and 10–14. Her own bed." },
 ];
+const lisbon = { name: "Lisbon", code: "LIS", lat: 38.77, lon: -9.13 };
+const meetPoint = { lat: 41, lon: -43 };
 const heroNotes = ["Everyone’s free Apr 10–14", "Under all five budgets"];
 
 const chatter = [
@@ -77,26 +79,26 @@ export default function Home() {
       </Suspense>
 
       <section className="hero">
-        <div className="frame hero-grid">
-          <div className="hero-copy">
-            <h1>The one in the group who actually plans the trip.</h1>
-            <p className="lede">
-              Iko is an AI travel assistant for group trips. It asks everyone what works for them, privately, then
-              finds the dates, flights and stays that fit the whole group. You get three plans. You vote. You go.
-            </p>
-            <div className="hero-actions">
-              <a className="btn primary big" href="#plan">
-                <Go /> Start a trip
-              </a>
-              <a className="text-link" href="#whatsapp">
-                Or text Iko on WhatsApp
-              </a>
-            </div>
-            <p className="fine">Free. No accounts. Nobody’s budget is ever shown to the group.</p>
+        <div className="frame hero-copy">
+          <h1>The one in the group who actually plans the trip.</h1>
+          <p className="lede">
+            Iko is an AI travel assistant for group trips. It asks everyone what works for them, privately, then
+            finds the dates, flights and stays that fit the whole group. You get three plans. You vote. You go.
+          </p>
+          <div className="hero-actions">
+            <a className="btn primary big" href="#plan">
+              <Go /> Start a trip
+            </a>
+            <a className="text-link" href="#whatsapp">
+              Or text Iko on WhatsApp
+            </a>
           </div>
-          <FlowGraph
+        </div>
+        <div className="globe-stage">
+          <GlobeHero
             travelers={crew}
-            destination={{ name: "Lisbon", code: "LIS" }}
+            destination={lisbon}
+            meet={meetPoint}
             notes={heroNotes}
             ticket={heroTicket}
             fallback={
@@ -112,6 +114,7 @@ export default function Home() {
         </div>
       </section>
 
+      <div className="sheet">
       <section className="chat-section frame" aria-labelledby="chat-title">
         <div className="chat-copy">
           <h2 id="chat-title">Group trips die in the group chat.</h2>
@@ -250,6 +253,8 @@ export default function Home() {
           </p>
         </div>
       </section>
+
+      </div>
 
       <footer className="site-footer">
         <div className="frame">

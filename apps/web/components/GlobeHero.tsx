@@ -1,0 +1,519 @@
+"use client";
+
+import { lineColors, palette } from "@iko/ui";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import * as THREE from "three";
+import { LAND_H, LAND_MASK, LAND_W } from "@/lib/landmask";
+
+export interface GlobeTraveler {
+  name: string;
+  from: string;
+  lat: number;
+  lon: number;
+  /** What they told Iko, shown when you follow their line. */
+  said: string;
+  /** Which side of the dot the name sits on. */
+  side?: "l" | "r" | "a" | "b";
+}
+
+interface Props {
+  travelers: GlobeTraveler[];
+  destination: { name: string; code: string; lat: number; lon: number };
+  /** Where Iko's meeting point floats, above the globe. */
+  meet: { lat: number; lon: number };
+  notes: string[];
+  ticket: ReactNode;
+  fallback: ReactNode;
+}
+
+const DOTS = 15000;
+const PER_TRAVELER = 240;
+const SAMPLES = 220;
+const GOLDEN = Math.PI * (3 - Math.sqrt(5));
+
+function toVec(lat: number, lon: number, r = 1) {
+  const p = THREE.MathUtils.degToRad(lat);
+  const l = THREE.MathUtils.degToRad(lon);
+  return new THREE.Vector3(Math.cos(p) * Math.sin(l) * r, Math.sin(p) * r, Math.cos(p) * Math.cos(l) * r);
+}
+
+function landAt(lat: number, lon: number, bits: Uint8Array) {
+  const c = Math.min(LAND_W - 1, Math.max(0, Math.floor(lon + 180)));
+  const r = Math.min(LAND_H - 1, Math.max(0, Math.floor(90 - lat)));
+  const i = r * LAND_W + c;
+  return (bits[i >> 3]! >> (i & 7)) & 1;
+}
+
+/**
+ * The hero globe. Dots sit on a Fibonacci (golden-angle) lattice; land comes
+ * from Natural Earth. Each friend's line lifts off from their home airport,
+ * meets at Iko floating over the Atlantic, and Iko's line lands in the
+ * destination. Drag to spin it; hover a name to follow that person's line;
+ * hover Iko to watch it work faster.
+ */
+export function GlobeHero({ travelers, destination, meet, notes, ticket, fallback }: Props) {
+  const host = useRef<HTMLDivElement>(null);
+  const labels = useRef<(HTMLElement | null)[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [focus, setFocus] = useState(-1);
+  const [boost, setBoost] = useState(false);
+  const focusRef = useRef(-1);
+  const boostRef = useRef(false);
+  const invalidate = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    focusRef.current = focus;
+    invalidate.current();
+  }, [focus]);
+  useEffect(() => {
+    boostRef.current = boost;
+    invalidate.current();
+  }, [boost]);
+
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const canvasHost = el.querySelector<HTMLDivElement>(".gl-canvas")!;
+    const reduce = () =>
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      document.documentElement.classList.contains("reduce");
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+    } catch {
+      setFailed(true);
+      return;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setClearColor(0x000000, 0);
+    canvasHost.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+    camera.position.set(0, 0, 4.05);
+    camera.lookAt(0, 0, 0);
+    const globe = new THREE.Group();
+    scene.add(globe);
+
+    const disposables: { dispose: () => void }[] = [];
+    const keep = <T extends { dispose: () => void }>(x: T) => (disposables.push(x), x);
+    const ao = new THREE.Color(palette.ao);
+    const ink = new THREE.Color(palette.ink);
+    const colors = travelers.map((_, i) => new THREE.Color(lineColors[i % lineColors.length]));
+
+    // The body hides dots on the far side.
+    globe.add(new THREE.Mesh(keep(new THREE.SphereGeometry(0.992, 72, 72)), keep(new THREE.MeshBasicMaterial({ color: palette.surface }))));
+
+    // Dots on a Fibonacci lattice: land bright, every sixth ocean point faint.
+    const bits = Uint8Array.from(atob(LAND_MASK), (ch) => ch.charCodeAt(0));
+    const dotPos: number[] = [];
+    const dotCol: number[] = [];
+    const dotSize: number[] = [];
+    const sea = new THREE.Color(palette.fib).lerp(ink, 0.18);
+    const landC = new THREE.Color(palette.ink);
+    for (let i = 0; i < DOTS; i++) {
+      const y = 1 - ((i + 0.5) * 2) / DOTS;
+      const r = Math.sqrt(1 - y * y);
+      const th = i * GOLDEN;
+      const x = Math.cos(th) * r;
+      const z = Math.sin(th) * r;
+      const lat = THREE.MathUtils.radToDeg(Math.asin(y));
+      const lon = THREE.MathUtils.radToDeg(Math.atan2(x, z));
+      const land = landAt(lat, lon, bits);
+      if (!land && i % 7) continue;
+      dotPos.push(x * 1.001, y * 1.001, z * 1.001);
+      (land ? landC : sea).toArray(dotCol, dotCol.length);
+      dotSize.push(land ? 1.15 : 0.75);
+    }
+    const dotGeom = keep(new THREE.BufferGeometry());
+    dotGeom.setAttribute("position", new THREE.Float32BufferAttribute(dotPos, 3));
+    dotGeom.setAttribute("color", new THREE.Float32BufferAttribute(dotCol, 3));
+    dotGeom.setAttribute("aSize", new THREE.Float32BufferAttribute(dotSize, 1));
+    const dotMat = keep(
+      new THREE.ShaderMaterial({
+        transparent: true,
+        vertexColors: true,
+        uniforms: { uScale: { value: 1 } },
+        vertexShader: `
+          attribute float aSize; varying vec3 vColor; varying float vFacing; uniform float uScale;
+          void main() {
+            vColor = color;
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            vec3 n = normalize(normalMatrix * position);
+            vFacing = clamp(n.z * 1.6, 0.0, 1.0);
+            gl_PointSize = aSize * uScale / -mv.z;
+            gl_Position = projectionMatrix * mv;
+          }`,
+        fragmentShader: `
+          varying vec3 vColor; varying float vFacing;
+          void main() {
+            float d = length(gl_PointCoord - 0.5);
+            if (d > 0.5) discard;
+            gl_FragColor = vec4(vColor, (0.35 + 0.65 * vFacing) * smoothstep(0.5, 0.3, d));
+          }`,
+      }),
+    );
+    globe.add(new THREE.Points(dotGeom, dotMat));
+
+    // Routes: each home airport lifts off to Iko's meeting point; Iko's line lands in the destination.
+    const meetPos = toVec(meet.lat, meet.lon, 1.12);
+    const destPos = toVec(destination.lat, destination.lon, 1.002);
+    const routes = travelers.map((t) => {
+      const a = toVec(t.lat, t.lon, 1.002);
+      return new THREE.CubicBezierCurve3(a, a.clone().multiplyScalar(1.1), meetPos.clone().lerp(a, 0.4).setLength(1.16), meetPos);
+    });
+    const trunk = new THREE.CubicBezierCurve3(
+      meetPos,
+      meetPos.clone().lerp(destPos, 0.4).setLength(1.14),
+      destPos.clone().multiplyScalar(1.08),
+      destPos,
+    );
+    const curves = [...routes, trunk];
+    const lut = curves.map((c) => {
+      const arr = new Float32Array((SAMPLES + 1) * 3);
+      c.getSpacedPoints(SAMPLES).forEach((p, i) => p.toArray(arr, i * 3));
+      return arr;
+    });
+    const v = new THREE.Vector3();
+    const at = (curve: number, t: number, out: THREE.Vector3) => {
+      const a = lut[curve]!;
+      const f = Math.min(Math.max(t, 0), 1) * SAMPLES;
+      const i = Math.min(Math.floor(f), SAMPLES - 1);
+      const k = f - i;
+      return out.set(
+        a[i * 3]! + (a[i * 3 + 3]! - a[i * 3]!) * k,
+        a[i * 3 + 1]! + (a[i * 3 + 4]! - a[i * 3 + 1]!) * k,
+        a[i * 3 + 2]! + (a[i * 3 + 5]! - a[i * 3 + 2]!) * k,
+      );
+    };
+    const tubeMats = routes.map((c, i) => {
+      const m = keep(new THREE.MeshBasicMaterial({ color: colors[i], transparent: true, opacity: 0.3, depthWrite: false }));
+      globe.add(new THREE.Mesh(keep(new THREE.TubeGeometry(c, 90, 0.0032, 6)), m));
+      return m;
+    });
+    globe.add(
+      new THREE.Mesh(
+        keep(new THREE.TubeGeometry(trunk, 90, 0.007, 8)),
+        keep(new THREE.MeshBasicMaterial({ color: ao, transparent: true, opacity: 0.45, depthWrite: false })),
+      ),
+    );
+
+    // Markers: rings lying on the surface at each airport; Iko's ring faces the camera.
+    const addRing = (r: number, tube: number, color: THREE.Color, where: THREE.Vector3, face?: THREE.Vector3) => {
+      const m = new THREE.Mesh(keep(new THREE.TorusGeometry(r, tube, 10, 40)), keep(new THREE.MeshBasicMaterial({ color, transparent: true })));
+      m.position.copy(where);
+      if (face) m.lookAt(face);
+      globe.add(m);
+      return m;
+    };
+    travelers.forEach((t, i) => {
+      const p = toVec(t.lat, t.lon, 1.004);
+      addRing(0.016, 0.0045, colors[i]!, p, p.clone().multiplyScalar(2));
+    });
+    const destRing = addRing(0.026, 0.006, ink, destPos, destPos.clone().multiplyScalar(2));
+    const ping = addRing(0.026, 0.003, ao, destPos, destPos.clone().multiplyScalar(2));
+    const meetRing = addRing(0.03, 0.0065, ink, meetPos);
+    const meetCore = new THREE.Mesh(keep(new THREE.SphereGeometry(0.014, 16, 16)), keep(new THREE.MeshBasicMaterial({ color: ao })));
+    meetCore.position.copy(meetPos);
+    globe.add(meetCore);
+    void destRing;
+
+    // Particles riding the routes.
+    const n = travelers.length;
+    const count = n * PER_TRAVELER;
+    const pos = new Float32Array(count * 3);
+    const col = new Float32Array(count * 3);
+    const alpha = new Float32Array(count);
+    const size = new Float32Array(count);
+    const seed = Array.from({ length: count }, (_, k) => ({
+      g: Math.floor(k / PER_TRAVELER),
+      phase: Math.random() * 2,
+      speed: 0.12 + Math.random() * 0.07,
+      j: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(2),
+      s: 0.7 + Math.random() * 1.1,
+    }));
+    const pGeom = keep(new THREE.BufferGeometry());
+    pGeom.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    pGeom.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    pGeom.setAttribute("aAlpha", new THREE.BufferAttribute(alpha, 1));
+    pGeom.setAttribute("aSize", new THREE.BufferAttribute(size, 1));
+    const pMat = keep(
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        vertexColors: true,
+        uniforms: { uScale: { value: 1 } },
+        vertexShader: `
+          attribute float aAlpha; attribute float aSize; varying vec3 vColor; varying float vAlpha; uniform float uScale;
+          void main() {
+            vColor = color; vAlpha = aAlpha;
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            gl_PointSize = aSize * uScale / -mv.z;
+            gl_Position = projectionMatrix * mv;
+          }`,
+        fragmentShader: `
+          varying vec3 vColor; varying float vAlpha;
+          void main() {
+            float d = length(gl_PointCoord - 0.5);
+            float a = smoothstep(0.5, 0.0, d);
+            gl_FragColor = vec4(vColor, a * a * vAlpha);
+          }`,
+      }),
+    );
+    globe.add(new THREE.Points(pGeom, pMat));
+
+    // Orientation: the North Atlantic faces you, tilted so the routes ride the visible cap.
+    const centerLon = (Math.min(...travelers.map((t) => t.lon), destination.lon) + destination.lon) / 2;
+    const home = { x: -0.06, y: THREE.MathUtils.degToRad(-centerLon) };
+    const rot = { x: home.x, y: home.y, tx: home.x, ty: home.y };
+    let w = 1;
+    let h = 1;
+    let dragging: { x: number; y: number } | null = null;
+    let lastInput = -1e9;
+    let clock = 0;
+    let last = performance.now();
+    let visible = true;
+    let raf = 0;
+    const tmp = new THREE.Color();
+    const normal = new THREE.Vector3();
+
+    function resize() {
+      const r = canvasHost.getBoundingClientRect();
+      w = Math.max(1, r.width);
+      h = Math.max(1, r.height);
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      dotMat.uniforms.uScale!.value = h * renderer.getPixelRatio() * 0.0135;
+      pMat.uniforms.uScale!.value = h * renderer.getPixelRatio() * 0.017;
+    }
+
+    function step(dt: number, still: boolean) {
+      if (!still) clock += dt * (boostRef.current ? 2.6 : 1);
+      const intro = still ? 1 : Math.min(1, clock / 3);
+      const f = focusRef.current;
+      for (let k = 0; k < count; k++) {
+        const p = seed[k]!;
+        const u = (p.phase + clock * p.speed) % 2;
+        const onTrunk = u >= 1;
+        const t = onTrunk ? u - 1 : u;
+        at(onTrunk ? n : p.g, t, v);
+        const spread = onTrunk ? 0.006 + 0.01 * Math.sin(t * Math.PI) : 0.028 * Math.pow(1 - t, 0.9) + 0.004;
+        v.addScaledVector(p.j, spread);
+        v.toArray(pos, k * 3);
+        tmp.copy(colors[p.g]!).lerp(ao, THREE.MathUtils.smoothstep(u, 0.88, 1.12));
+        tmp.toArray(col, k * 3);
+        let al = onTrunk ? 1 - THREE.MathUtils.smoothstep(t, 0.92, 1) : Math.min(1, t * 14) * 0.95;
+        if (u > intro * 2.05) al = 0;
+        let sz = p.s;
+        if (f >= 0) {
+          if (p.g === f) {
+            al = Math.min(1, al * 1.4);
+            sz *= 1.5;
+          } else al *= onTrunk ? 0.35 : 0.1;
+        }
+        alpha[k] = al;
+        size[k] = sz;
+      }
+      pGeom.attributes.position!.needsUpdate = true;
+      pGeom.attributes.color!.needsUpdate = true;
+      pGeom.attributes.aAlpha!.needsUpdate = true;
+      pGeom.attributes.aSize!.needsUpdate = true;
+      tubeMats.forEach((m, i) => (m.opacity = f < 0 ? 0.3 : i === f ? 0.85 : 0.08));
+
+      const idle = performance.now() - lastInput > 2600;
+      if (idle && !still) {
+        rot.ty += (home.y + Math.sin(clock * 0.18) * 0.22 - rot.ty) * 0.02;
+        rot.tx += (home.x - rot.tx) * 0.02;
+      }
+      rot.x += (rot.tx - rot.x) * 0.08;
+      rot.y += (rot.ty - rot.y) * 0.08;
+      globe.rotation.set(rot.x, rot.y, 0);
+
+      const beat = boostRef.current ? 7 : 2.4;
+      meetRing.quaternion.copy(camera.quaternion).premultiply(globe.quaternion.clone().invert());
+      meetRing.scale.setScalar(1 + 0.12 * Math.sin(clock * beat));
+      const ph = (clock * 0.6) % 1;
+      ping.scale.setScalar(1 + ph * 2.6);
+      (ping.material as THREE.MeshBasicMaterial).opacity = still ? 0 : 1 - ph;
+
+      renderer.render(scene, camera);
+      placeLabels();
+    }
+
+    const anchors = [
+      ...travelers.map((t) => toVec(t.lat, t.lon, 1.004)),
+      meetPos,
+      destPos,
+      trunk.getPoint(0.5),
+    ];
+    function placeLabels() {
+      globe.updateMatrixWorld();
+      anchors.forEach((a, i) => {
+        const node = labels.current[i];
+        if (!node) return;
+        v.copy(a).applyMatrix4(globe.matrixWorld);
+        normal.copy(v).normalize();
+        const facing = i === n ? 1 : normal.z;
+        v.project(camera);
+        node.style.setProperty("--x", `${((v.x + 1) / 2) * w}px`);
+        node.style.setProperty("--y", `${((1 - v.y) / 2) * h}px`);
+        node.style.opacity = facing > 0.12 ? "1" : "0";
+      });
+    }
+
+    function loop(now: number) {
+      raf = 0;
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const still = reduce();
+      step(dt, still);
+      if (visible && (!still || Math.abs(rot.tx - rot.x) + Math.abs(rot.ty - rot.y) > 0.0005)) raf = requestAnimationFrame(loop);
+    }
+    function kick() {
+      if (!raf && visible) {
+        last = performance.now();
+        raf = requestAnimationFrame(loop);
+      }
+    }
+    invalidate.current = kick;
+
+    const onDown = (e: PointerEvent) => {
+      dragging = { x: e.clientX, y: e.clientY };
+      lastInput = performance.now();
+      canvasHost.setPointerCapture(e.pointerId);
+      canvasHost.classList.add("grabbing");
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!dragging) return;
+      rot.ty += (e.clientX - dragging.x) * 0.005;
+      rot.tx = THREE.MathUtils.clamp(rot.tx + (e.clientY - dragging.y) * 0.003, -0.8, 0.3);
+      dragging = { x: e.clientX, y: e.clientY };
+      lastInput = performance.now();
+      kick();
+    };
+    const onUp = () => {
+      dragging = null;
+      lastInput = performance.now();
+      canvasHost.classList.remove("grabbing");
+    };
+    canvasHost.addEventListener("pointerdown", onDown);
+    canvasHost.addEventListener("pointermove", onMove);
+    canvasHost.addEventListener("pointerup", onUp);
+    canvasHost.addEventListener("pointercancel", onUp);
+
+    const ro = new ResizeObserver(() => {
+      resize();
+      kick();
+    });
+    ro.observe(canvasHost);
+    const io = new IntersectionObserver(([entry]) => {
+      visible = Boolean(entry?.isIntersecting) && document.visibilityState === "visible";
+      if (visible) kick();
+    });
+    io.observe(canvasHost);
+    const onVis = () => {
+      visible = document.visibilityState === "visible";
+      if (visible) kick();
+    };
+    document.addEventListener("visibilitychange", onVis);
+
+    resize();
+    if (reduce()) clock = 20;
+    kick();
+    el.dataset.ready = "true";
+
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      io.disconnect();
+      document.removeEventListener("visibilitychange", onVis);
+      canvasHost.removeEventListener("pointerdown", onDown);
+      canvasHost.removeEventListener("pointermove", onMove);
+      canvasHost.removeEventListener("pointerup", onUp);
+      canvasHost.removeEventListener("pointercancel", onUp);
+      disposables.forEach((d) => d.dispose());
+      renderer.dispose();
+      renderer.domElement.remove();
+      invalidate.current = () => {};
+    };
+  }, [travelers, destination, meet]);
+
+  if (failed) return <div className="globe-fallback">{fallback}</div>;
+
+  const n = travelers.length;
+  return (
+    <div className="globe" ref={host}>
+      <div className="gl-canvas" role="img" aria-label={`${n} friends' lines leave their home airports, meet at Iko over the Atlantic and land in ${destination.name}`} />
+      {travelers.map((t, i) => (
+        <button
+          key={t.name}
+          type="button"
+          ref={(node) => {
+            labels.current[i] = node;
+          }}
+          className={`gl-label gl-city side-${t.side ?? "l"}` + (focus === i ? " on" : "")}
+          style={{ "--c": lineColors[i % lineColors.length] } as CSSProperties}
+          aria-pressed={focus === i}
+          onPointerEnter={() => setFocus(i)}
+          onPointerLeave={() => setFocus(-1)}
+          onFocus={() => setFocus(i)}
+          onBlur={() => setFocus(-1)}
+          onClick={() => setFocus(focus === i ? -1 : i)}
+        >
+          <span className="gl-name">{t.name}</span>
+          <span className="gl-code">{t.from}</span>
+        </button>
+      ))}
+      <button
+        type="button"
+        ref={(node) => {
+          labels.current[n] = node;
+        }}
+        className={"gl-label gl-iko" + (boost ? " on" : "")}
+        onPointerEnter={() => setBoost(true)}
+        onPointerLeave={() => setBoost(false)}
+        onFocus={() => setBoost(true)}
+        onBlur={() => setBoost(false)}
+      >
+        iko
+        <small>{boost ? `Merging ${n} sets of answers` : ""}</small>
+      </button>
+      <div
+        ref={(node) => {
+          labels.current[n + 1] = node;
+        }}
+        className="gl-label gl-dest"
+      >
+        <span className="gl-dest-name">
+          {destination.name}
+          <small>{destination.code}</small>
+        </span>
+        <div className="gl-ticket">{ticket}</div>
+      </div>
+      <div
+        ref={(node) => {
+          labels.current[n + 2] = node;
+        }}
+        className="gl-label gl-notes"
+        aria-hidden="true"
+      >
+        {notes.map((note) => (
+          <span key={note}>{note}</span>
+        ))}
+      </div>
+      <p className={"gl-caption" + (focus >= 0 ? " said" : "")} aria-live="polite">
+        {focus >= 0 && travelers[focus] ? (
+          <>
+            <b style={{ color: lineColors[focus % lineColors.length] }}>{travelers[focus]!.name}:</b>{" "}
+            {travelers[focus]!.said}
+          </>
+        ) : (
+          "Drag the globe. Hover a name to follow their line."
+        )}
+      </p>
+    </div>
+  );
+}
