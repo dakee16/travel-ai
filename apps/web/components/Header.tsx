@@ -21,35 +21,20 @@ import { api, type PublicTrip } from "@/lib/api";
 import { cover, features, HOME_AIRPORTS } from "@/lib/destinations";
 import { defaults, savePreferences, usePreferences } from "@/lib/preferences";
 import { Modal } from "./Modal";
+import { Go, Logo } from "./brand";
 
-export function Logo() {
-  return (
-    <Link className="logo" aria-label="Iko home" href="/">
-      <svg width="36" height="36" viewBox="0 0 48 48" aria-hidden="true">
-        <path
-          d="M4 18 44 5 31 43 21 28 37 12 17 25Z"
-          fill="currentColor"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinejoin="round"
-        />
-        <path d="M17 29V39L23 34Z" fill="currentColor" />
-      </svg>
-      iko
-    </Link>
-  );
-}
+export { Logo };
 
 const links = [
-  ["plan", "Plan a trip"],
-  ["explore", "Explore"],
   ["how", "How it works"],
+  ["whatsapp", "WhatsApp"],
+  ["rules", "House rules"],
 ] as const;
 export function Header() {
   const home = usePathname() === "/";
   const [panel, setPanel] = useState<"trips" | "settings" | null>(null);
   const [menu, setMenu] = useState(false);
-  const [section, setSection] = useState("plan");
+  const [section, setSection] = useState("");
   const { reduced } = usePreferences();
   useEffect(() => {
     if (!menu) return;
@@ -74,7 +59,7 @@ export function Header() {
       const visible = links.filter(
         ([id]) => (document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) < innerHeight * 0.48,
       );
-      setSection(visible.at(-1)?.[0] ?? "plan");
+      setSection(visible.at(-1)?.[0] ?? "");
     }
     update();
     window.addEventListener("scroll", update, { passive: true });
@@ -112,6 +97,11 @@ export function Header() {
             >
               <BriefcaseBusiness size={17} /> My trips
             </button>
+            {home && (
+              <a className="btn primary small header-cta" href="#plan">
+                <Go /> Start a trip
+              </a>
+            )}
             <button
               aria-label="Settings"
               title="Settings"
@@ -316,7 +306,7 @@ function SettingsPanel({ close }: { close: () => void }) {
             <>
               <div className="row spread">
                 <span>Theme</span>
-                <span className="badge">Dark</span>
+                <span className="badge">Light</span>
               </div>
               <div className="divider" />
               <div className="row spread">

@@ -27,7 +27,7 @@ export function WhatsAppCard({ trip, token, connected }: { trip: PublicTrip; tok
       <section className="glass card row wa-card" style={{ gap: 10 }} aria-label="WhatsApp">
         <span className="wa-dot" aria-hidden="true" />
         <p className="small muted" style={{ margin: 0 }}>
-          <b style={{ color: "var(--text)" }}>Connected on WhatsApp.</b> Iko sends plans, votes and reminders there. Reply STOP in
+          <b style={{ color: "var(--ai)" }}>Connected on WhatsApp.</b> Iko sends plans, votes and reminders there. Reply STOP in
           the chat to turn them off.
         </p>
       </section>

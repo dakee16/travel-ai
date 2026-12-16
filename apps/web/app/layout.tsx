@@ -1,16 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { colors, glass, radius } from "@iko/ui";
-import "@fontsource-variable/dm-sans/index.css";
-import "@fontsource/instrument-serif/latin-400-italic.css";
+import { colors, lineColors, palette, radius } from "@iko/ui";
 import "./globals.css";
 import "./home.css";
 import { Header } from "@/components/Header";
 
 export const metadata: Metadata = {
-  title: "Iko: plan the group trip",
+  title: "Iko: the one in the group who actually plans the trip",
   description:
-    "Everyone answers privately. Iko comes back with 3 plans that fit the group, with the trade-offs spelled out.",
+    "Iko is an AI travel assistant for group trips. Everyone answers privately, and Iko comes back with three plans the whole group can afford.",
 };
 
 export const viewport: Viewport = {
@@ -21,18 +19,29 @@ export const viewport: Viewport = {
 
 /** Design tokens from @iko/ui as CSS variables, so the app and site share one palette. */
 const tokens = `:root{
-  --bg:${colors.background};--surface:${colors.surface};
-  --text:${colors.text};--text-muted:${colors.textMuted};--text-faint:${colors.textFaint};
-  --coral:${colors.accent.coral};--violet:${colors.accent.violet};--gold:${colors.accent.gold};--teal:${colors.accent.teal};
-  --glass-fill:${glass.regular.fill};--glass-border:${glass.regular.border};
-  --glass-thick-fill:${glass.thick.fill};--glass-thick-border:${glass.thick.border};--glass-highlight:${glass.highlight};
-  --r-sm:${radius.sm}px;--r-md:${radius.md}px;--r-lg:${radius.lg}px;--r-xl:${radius.xl}px;
+  --ai:${palette.ai};--ai-soft:${palette.aiSoft};--faint:${colors.textFaint};
+  --ao:${palette.ao};--ao-deep:${palette.aoDeep};--ao-mist:${palette.aoMist};
+  --sora:${palette.sora};--paper:${palette.paper};--kiiro:${palette.kiiro};--beni:${palette.beni};--rule:${palette.rule};
+  --money:${colors.accent.money};--booking:${colors.accent.booking};
+  ${lineColors.map((c, i) => `--line-${i}:${c};`).join("")}
+  --r-note:${radius.note}px;--r-sm:${radius.sm}px;--r-md:${radius.md}px;--r-ticket:${radius.ticket}px;--r-xl:${radius.xl}px;
 }`;
+
+/** Fontshare serves one family per stylesheet reliably, so each gets its own link. */
+const FONTS = ["chubbo@400,500,700", "supreme@400,500,700", "sharpie@1"].map(
+  (f) => `https://api.fontshare.com/v2/css?f%5B%5D=${f}&display=swap`,
+);
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head>
+        <link rel="preconnect" href="https://api.fontshare.com" />
+        <link rel="preconnect" href="https://cdn.fontshare.com" crossOrigin="anonymous" />
+        {FONTS.map((href) => (
+          // eslint-disable-next-line @next/next/no-page-custom-font
+          <link key={href} rel="stylesheet" href={href} />
+        ))}
         <style dangerouslySetInnerHTML={{ __html: tokens }} />
       </head>
       <body>

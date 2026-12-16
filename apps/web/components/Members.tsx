@@ -1,7 +1,6 @@
 import type { PublicTrip } from "@/lib/api";
 import { initials } from "@/lib/format";
 
-const COLORS = ["var(--coral)", "var(--violet)", "var(--gold)", "var(--teal)"];
 
 export function Members({ trip }: { trip: PublicTrip }) {
   const answered = trip.members.filter((m) => m.hasAnswered).length;
@@ -14,7 +13,7 @@ export function Members({ trip }: { trip: PublicTrip }) {
             <span
               key={m.id}
               className={`avatar${m.hasAnswered ? "" : " waiting"}`}
-              style={{ background: COLORS[i % COLORS.length] }}
+              style={{ background: `var(--line-${i % 7})` }}
               title={`${m.name}${m.role === "organizer" ? " (organizer)" : ""}${m.hasAnswered ? "" : ", hasn't answered yet"}`}
             >
               {initials(m.name)}

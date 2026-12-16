@@ -9,6 +9,7 @@ import { addDays, isoDay } from "@/lib/format";
 import { saveSession } from "@/lib/session";
 import { usePreferences } from "@/lib/preferences";
 import { Modal } from "./Modal";
+import { Go } from "./brand";
 
 interface Range {
   start: string;
@@ -138,7 +139,7 @@ export function StartTripForm({ place, setPlace }: { place: string; setPlace: (p
           </span>
         </label>
         <button className="btn primary start" onClick={() => setOpen(true)}>
-          Start a trip <ArrowRight size={20} />
+          <Go /> Start a trip
         </button>
       </div>
       {open && (
@@ -241,7 +242,7 @@ export function StartTripForm({ place, setPlace }: { place: string; setPlace: (p
                 <span className="spinner" />
               ) : (
                 <>
-                  Create trip link <ArrowRight size={17} />
+                  <Go /> Create trip link
                 </>
               )}
             </button>

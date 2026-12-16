@@ -24,6 +24,7 @@ import { Members } from "./Members";
 import { PlanCard } from "./PlanCard";
 import { ShareCard } from "./ShareCard";
 import { WhatsAppCard, joinOnWhatsAppUrl } from "./WhatsAppCard";
+import { MeetingMap } from "./MeetingMap";
 
 const POLL_MS = 10_000;
 const MUST_HAVE_TEXT: Record<string, string> = {
@@ -335,10 +336,10 @@ export function TripPage({ code }: { code: string }) {
   );
   const plansSection = plans && (
     <section id="plans" className="stack" style={{ gap: 14, scrollMarginTop: 16 }}>
-      <div className="stack" style={{ gap: 6, padding: "8px 2px 0" }}>
-        <h2 style={{ fontSize: 24 }}>{plans.choice ? "All the plans" : `Your ${plans.plans.length} plans`}</h2>
+      <div className="stack plans-head" style={{ gap: 6, padding: "8px 2px 0" }}>
+        <h2>{plans.choice ? "All the plans" : `Your ${plans.plans.length} plans`}</h2>
         <p className="muted">
-          Every plan uses <b style={{ color: "var(--text)" }}>{plans.dates}</b>, the dates that work for the most
+          Every plan uses <b style={{ color: "var(--ai)" }}>{plans.dates}</b>, the dates that work for the most
           people.
         </p>
         <p className="small muted">
@@ -380,20 +381,27 @@ export function TripPage({ code }: { code: string }) {
   const image = cover(trip.destination.name);
   return (
     <Shell>
-      <section
-        className="trip-banner stack"
-        style={image ? { backgroundImage: "linear-gradient(90deg,#0b0d12ed,#0b0d1273),url(" + image + ")" } : undefined}
-      >
-        <span className="eyebrow">
-          {isOrganizer ? "Your trip" : (organizer?.name ?? "A friend") + " invited you to plan"}
-        </span>
-        <h1>{trip.title}</h1>
-        <div className="row wrap">
-          <MapPin size={17} />
-          {trip.destination.name} · {trip.destination.airport}
-          <UsersRound size={17} />
-          {trip.members.length} {trip.members.length === 1 ? "person" : "people"}
+      <section className="trip-banner">
+        <div className="trip-banner-copy">
+          {image && <div className="postcard-photo" style={{ backgroundImage: "url(" + image + ")" }} />}
+          <span className="eyebrow">
+            {isOrganizer ? "Your trip" : (organizer?.name ?? "A friend") + " invited you to plan"}
+          </span>
+          <h1>{trip.title}</h1>
+          <div className="row wrap">
+            <MapPin size={17} />
+            {trip.destination.name} ({trip.destination.airport})
+            <UsersRound size={17} />
+            {trip.members.length} {trip.members.length === 1 ? "person" : "people"}
+          </div>
         </div>
+        <MeetingMap
+          compact
+          animate
+          travelers={trip.members.map((m) => ({ name: m.name, arrived: m.hasAnswered }))}
+          destination={{ name: trip.destination.name, code: trip.destination.airport }}
+          notes={plans ? [plans.dates] : []}
+        />
       </section>
       {me && session && (
         <div className="trip-tabs" aria-label="Trip sections">

@@ -116,7 +116,7 @@ export function ExpensesPanel({ trip, token, meId }: Props) {
               return (
                 <li key={key} className="settle-row">
                   <div className="row spread wrap">
-                    <span style={{ color: "var(--text)" }}>
+                    <span style={{ color: "var(--ai)" }}>
                       {t.from === meId ? "You pay" : `${t.fromName} pays`} {t.to === meId ? "you" : t.toName}{" "}
                       <b className="money">{t.formatted}</b>
                     </span>
@@ -197,13 +197,13 @@ export function ExpensesPanel({ trip, token, meId }: Props) {
                   </div>
                   <div className="row spread small muted wrap">
                     <span>
-                      {item.e.payer.id === meId ? "You" : item.e.payer.name} paid · split {item.e.shares.length}{" "}
+                      {item.e.payer.id === meId ? "You" : item.e.payer.name} paid, split {item.e.shares.length}{" "}
                       {item.e.shares.length === 1 ? "way" : "ways"}
                       {(() => {
                         const share = item.e.shares.find((s) => s.memberId === meId);
-                        return share ? ` · your share ${share.formatted}` : "";
-                      })()}{" "}
-                      · {shortDate(item.e.createdAt)}
+                        return share ? `, your share ${share.formatted}` : "";
+                      })()}
+                      , {shortDate(item.e.createdAt)}
                     </span>
                     {item.e.canDelete && (
                       <ConfirmButton
@@ -278,7 +278,7 @@ function PayHandlesForm(props: {
         </div>
         <p className="small muted">
           {saved.length
-            ? saved.map((app) => `${app.label} ${app.key === "cashapp" ? "$" : app.key === "venmo" ? "@" : ""}${props.handles[app.key]}`).join(" · ")
+            ? saved.map((app) => `${app.label} ${app.key === "cashapp" ? "$" : app.key === "venmo" ? "@" : ""}${props.handles[app.key]}`).join(", ")
             : props.owed
               ? "You're owed money. Add Venmo, PayPal or Cash App so people can pay you in one tap."
               : "Add Venmo, PayPal or Cash App so people can pay you back in one tap."}
@@ -340,7 +340,7 @@ function ConfirmButton(props: {
     <button
       type="button"
       className="link-btn small"
-      style={armed ? { color: "var(--coral)" } : undefined}
+      style={armed ? { color: "var(--beni)" } : undefined}
       disabled={props.busy}
       onClick={() => (armed ? props.onConfirm() : props.setConfirming(props.id))}
       onBlur={() => armed && props.setConfirming(null)}

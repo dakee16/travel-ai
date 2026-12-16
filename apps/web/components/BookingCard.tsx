@@ -35,7 +35,7 @@ export function BookingCard({ booking, destination, joined, isOrganizer, onBooke
         <span className="eyebrow done">Going with Plan {chosen.letter}</span>
         <h2 style={{ fontSize: 24 }}>{chosen.stayName}</h2>
         <p className="muted">
-          {chosen.dates} · {stay.guests} {stay.guests === 1 ? "person" : "people"}
+          {chosen.dates}, {stay.guests} {stay.guests === 1 ? "person" : "people"}
         </p>
       </div>
 
@@ -45,11 +45,11 @@ export function BookingCard({ booking, destination, joined, isOrganizer, onBooke
           {mine.flight ? (
             <>
               <p className="small muted">
-                <b style={{ color: "var(--text)" }}>
+                <b style={{ color: "var(--ai)" }}>
                   {mine.flight.origin} ⇄ {destination}, round trip
                 </b>
                 . Outbound leaves {mine.flight.depart}, lands {mine.flight.arrive}
-                {mine.flight.nonstop ? ", nonstop" : ""} · about <span className="money">{mine.flight.price}</span>
+                {mine.flight.nonstop ? ", nonstop" : ""}, about <span className="money">{mine.flight.price}</span>
               </p>
               <div className="row wrap">
                 <a className="btn secondary small booking" href={mine.flight.url} target="_blank" rel="noopener noreferrer">
@@ -124,7 +124,7 @@ export function BookingCard({ booking, destination, joined, isOrganizer, onBooke
         <ul className="facts">
           {group.map((g) => (
             <li key={g.memberId} className="row spread">
-              <span style={{ color: "var(--text)" }}>
+              <span style={{ color: "var(--ai)" }}>
                 {g.name}
                 {g.role === "organizer" ? " (organizer)" : ""}
               </span>
@@ -156,7 +156,7 @@ export function BookingCard({ booking, destination, joined, isOrganizer, onBooke
 function BookedToggle(props: { booked: boolean; label: string; doneLabel: string; busy: boolean; onChange: (booked: boolean) => void }) {
   return props.booked ? (
     <span className="row" style={{ gap: 8 }}>
-      <span className="badge" style={{ background: "var(--teal)", color: "var(--bg)" }}>
+      <span className="badge" style={{ background: "var(--ao)", color: "var(--ai)" }}>
         ✓ {props.doneLabel}
       </span>
       <button type="button" className="link-btn small" disabled={props.busy} onClick={() => props.onChange(false)}>
