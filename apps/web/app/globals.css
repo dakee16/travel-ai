@@ -862,6 +862,12 @@ nav a[aria-current]:after {
 .mobile-menu {
   display: none;
 }
+/* Between tablet and wide desktop the centred nav meets the buttons: drop the duplicate CTA there. */
+@media (max-width: 1180px) {
+  .header-cta {
+    display: none !important;
+  }
+}
 
 /* Modal */
 html:has(dialog[open]) {
