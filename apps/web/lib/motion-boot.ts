@@ -1,0 +1,2 @@
+/** Runs before first paint: sets the motion gate and whether this tab has already seen the intro. */
+export const MOTION_BOOT = `(function(){var d=document.documentElement;try{var r=matchMedia('(prefers-reduced-motion: reduce)').matches;try{if(JSON.parse(localStorage.getItem('iko:preferences')||'{}').reduced){r=true;d.classList.add('reduce')}}catch(e){}if(!r)d.classList.add('motion');if(sessionStorage.getItem('iko:intro'))d.classList.add('seen')}catch(e){d.classList.add('seen')}})()`;

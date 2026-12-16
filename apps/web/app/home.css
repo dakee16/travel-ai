@@ -1,4 +1,4 @@
-/* Landing page. One orchestrated moment (the 3D flow starting); everything else waits for the reader. No background glows: flat Fibonacci neutrals only. */
+/* Landing page layout. Flat Fibonacci neutrals, no background glows. How things arrive and move lives in motion.css. */
 
 .home h2 {
   font-size: clamp(34px, 4.6vw, 55px);
@@ -728,7 +728,7 @@
   display: flex;
   gap: 6px;
 }
-.msg-buttons span {
+.msg-buttons > span {
   padding: 6px 12px;
   border-radius: 99px;
   border: 1.5px solid var(--ink);
@@ -941,28 +941,7 @@
   border-radius: 99px;
 }
 
-/* Footer */
-.site-footer {
-  padding: clamp(72px, 9vw, 120px) 0 40px;
-}
-.site-footer .frame {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 32px clamp(32px, 6vw, 96px);
-  align-items: start;
-}
-.footer-mark {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.wordmark {
-  font-family: var(--display);
-  font-weight: 700;
-  font-size: clamp(64px, 8vw, 112px);
-  line-height: 0.8;
-  letter-spacing: -0.03em;
-}
+/* Footer: layout lives in motion.css */
 .name-story {
   display: flex;
   flex-direction: column;
@@ -975,24 +954,11 @@
   font-weight: 700;
   font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
 }
+.name-story p {
+  margin: 0;
+}
 .name-story p:last-child {
   color: var(--ink-soft);
-}
-.footer-links {
-  position: static;
-  transform: none;
-  flex-direction: column;
-  gap: 4px;
-}
-.footer-links a {
-  padding: 4px 0;
-}
-.footer-fine {
-  grid-column: 1 / -1;
-  padding-top: 21px;
-  border-top: 1px solid var(--fib);
-  font-size: 14px;
-  color: var(--faint);
 }
 
 @media (max-width: 1020px) {
@@ -1042,17 +1008,6 @@
   .rules ul {
     grid-template-columns: 1fr;
   }
-  .place-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .site-footer .frame {
-    grid-template-columns: 1fr;
-  }
-  .footer-links {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 6px 22px;
-  }
 }
 @media (max-width: 620px) {
   .planner {
@@ -1094,9 +1049,6 @@
   }
   .bubble:nth-child(odd) {
     margin-right: 0;
-  }
-  .place-grid {
-    grid-template-columns: 1fr;
   }
   .line {
     --rail-x: 26px;

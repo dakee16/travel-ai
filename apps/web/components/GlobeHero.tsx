@@ -103,7 +103,43 @@ export function GlobeHero({ travelers, destination, meet, notes, ticket, fallbac
     const colors = travelers.map((_, i) => new THREE.Color(lineColors[i % lineColors.length]));
 
     // The body hides dots on the far side.
-    globe.add(new THREE.Mesh(keep(new THREE.SphereGeometry(0.992, 72, 72)), keep(new THREE.MeshBasicMaterial({ color: palette.surface }))));
+    // It is lit from the rim: flat surface colour face-on, Fibonacci Blue toward the limb.
+    const sphere = keep(new THREE.SphereGeometry(0.992, 96, 96));
+    globe.add(
+      new THREE.Mesh(
+        sphere,
+        keep(
+          new THREE.ShaderMaterial({
+            uniforms: { uBase: { value: new THREE.Color(palette.surface) }, uRim: { value: new THREE.Color(palette.fib) } },
+            vertexShader: `varying vec3 vN; void main() { vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+            fragmentShader: `uniform vec3 uBase; uniform vec3 uRim; varying vec3 vN;
+              void main() { float f = pow(1.0 - clamp(vN.z, 0.0, 1.0), 2.6); gl_FragColor = vec4(mix(uBase, uRim, f * 0.9), 1.0);
+                #include <colorspace_fragment>
+              }`,
+          }),
+        ),
+      ),
+    );
+    // A thin atmosphere hugging the limb, in Iko's colour.
+    const air = new THREE.Mesh(
+      sphere,
+      keep(
+        new THREE.ShaderMaterial({
+          side: THREE.BackSide,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          uniforms: { uColor: { value: new THREE.Color(palette.edge).lerp(new THREE.Color(palette.ao), 0.35) } },
+          vertexShader: `varying vec3 vN; void main() { vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+          fragmentShader: `uniform vec3 uColor; varying vec3 vN;
+            void main() { float f = pow(clamp(0.62 + vN.z, 0.0, 1.0), 5.0); gl_FragColor = vec4(uColor, f * 0.5);
+              #include <colorspace_fragment>
+            }`,
+        }),
+      ),
+    );
+    air.scale.setScalar(1.045);
+    scene.add(air);
 
     // Dots on a Fibonacci lattice: land bright, every sixth ocean point faint.
     const bits = Uint8Array.from(atob(LAND_MASK), (ch) => ch.charCodeAt(0));
@@ -187,17 +223,21 @@ export function GlobeHero({ travelers, destination, meet, notes, ticket, fallbac
         a[i * 3 + 2]! + (a[i * 3 + 5]! - a[i * 3 + 2]!) * k,
       );
     };
+    const tubes: THREE.TubeGeometry[] = [];
     const tubeMats = routes.map((c, i) => {
       const m = keep(new THREE.MeshBasicMaterial({ color: colors[i], transparent: true, opacity: 0.3, depthWrite: false }));
-      globe.add(new THREE.Mesh(keep(new THREE.TubeGeometry(c, 90, 0.0032, 6)), m));
+      const g = keep(new THREE.TubeGeometry(c, 90, 0.0032, 6));
+      tubes.push(g);
+      globe.add(new THREE.Mesh(g, m));
       return m;
     });
-    globe.add(
-      new THREE.Mesh(
-        keep(new THREE.TubeGeometry(trunk, 90, 0.007, 8)),
-        keep(new THREE.MeshBasicMaterial({ color: ao, transparent: true, opacity: 0.45, depthWrite: false })),
-      ),
-    );
+    const trunkTube = keep(new THREE.TubeGeometry(trunk, 90, 0.007, 8));
+    globe.add(new THREE.Mesh(trunkTube, keep(new THREE.MeshBasicMaterial({ color: ao, transparent: true, opacity: 0.45, depthWrite: false }))));
+    // The lines are drawn in: homes to Iko first, then Iko's line on to the destination.
+    const drawTo = (g: THREE.TubeGeometry, part: number) => {
+      const total = g.index!.count;
+      g.setDrawRange(0, Math.floor((total * Math.min(1, Math.max(0, part))) / 3) * 3);
+    };
 
     // Markers: rings lying on the surface at each airport; Iko's ring faces the camera.
     const addRing = (r: number, tube: number, color: THREE.Color, where: THREE.Vector3, face?: THREE.Vector3) => {
@@ -276,6 +316,9 @@ export function GlobeHero({ travelers, destination, meet, notes, ticket, fallbac
     let last = performance.now();
     let visible = true;
     let raf = 0;
+    // On a first visit the opening curtain is still down: wait for it, then start the lines.
+    let hold = document.documentElement.classList.contains("motion") && !document.documentElement.classList.contains("seen") ? 1.35 : 0.2;
+    let bias = 0;
     const tmp = new THREE.Color();
     const normal = new THREE.Vector3();
 
@@ -291,8 +334,14 @@ export function GlobeHero({ travelers, destination, meet, notes, ticket, fallbac
     }
 
     function step(dt: number, still: boolean) {
-      if (!still) clock += dt * (boostRef.current ? 2.6 : 1);
+      if (!still) {
+        if (hold > 0) hold -= dt;
+        else clock += dt * (boostRef.current ? 2.6 : 1);
+      }
       const intro = still ? 1 : Math.min(1, clock / 3);
+      const ease = (x: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+      tubes.forEach((g, i) => drawTo(g, still ? 1 : ease((clock - i * 0.08) / 1.5)));
+      drawTo(trunkTube, still ? 1 : ease((clock - 1.45) / 1.1));
       const f = focusRef.current;
       for (let k = 0; k < count; k++) {
         const p = seed[k]!;
@@ -330,7 +379,7 @@ export function GlobeHero({ travelers, destination, meet, notes, ticket, fallbac
       }
       rot.x += (rot.tx - rot.x) * 0.08;
       rot.y += (rot.ty - rot.y) * 0.08;
-      globe.rotation.set(rot.x, rot.y, 0);
+      globe.rotation.set(rot.x + (still ? 0 : bias * 0.12), rot.y + (still ? 0 : bias * 0.6), 0);
 
       const beat = boostRef.current ? 7 : 2.4;
       meetRing.quaternion.copy(camera.quaternion).premultiply(globe.quaternion.clone().invert());
@@ -419,6 +468,11 @@ export function GlobeHero({ travelers, destination, meet, notes, ticket, fallbac
       if (visible) kick();
     };
     document.addEventListener("visibilitychange", onVis);
+    // Scrolling turns the globe a little, as if you were walking past it.
+    const onScroll = () => {
+      bias = Math.min(1.3, window.scrollY / window.innerHeight);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
 
     resize();
     if (reduce()) clock = 20;
@@ -430,6 +484,7 @@ export function GlobeHero({ travelers, destination, meet, notes, ticket, fallbac
       ro.disconnect();
       io.disconnect();
       document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("scroll", onScroll);
       canvasHost.removeEventListener("pointerdown", onDown);
       canvasHost.removeEventListener("pointermove", onMove);
       canvasHost.removeEventListener("pointerup", onUp);
@@ -446,7 +501,7 @@ export function GlobeHero({ travelers, destination, meet, notes, ticket, fallbac
   const n = travelers.length;
   return (
     <div className="globe" ref={host}>
-      <div className="gl-canvas" role="img" aria-label={`${n} friends' lines leave their home airports, meet at Iko over the Atlantic and land in ${destination.name}`} />
+      <div className="gl-canvas" data-cursor="Drag" role="img" aria-label={`${n} friends' lines leave their home airports, meet at Iko over the Atlantic and land in ${destination.name}`} />
       {travelers.map((t, i) => (
         <button
           key={t.name}
@@ -510,9 +565,7 @@ export function GlobeHero({ travelers, destination, meet, notes, ticket, fallbac
             <b style={{ color: lineColors[focus % lineColors.length] }}>{travelers[focus]!.name}:</b>{" "}
             {travelers[focus]!.said}
           </>
-        ) : (
-          "Drag the globe. Hover a name to follow their line."
-        )}
+        ) : null}
       </p>
     </div>
   );

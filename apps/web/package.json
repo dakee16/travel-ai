@@ -13,6 +13,7 @@
   "dependencies": {
     "@iko/shared": "workspace:*",
     "@iko/ui": "workspace:*",
+    "lenis": "^1.3.30",
     "lucide-react": "^1.91.0",
     "next": "16.5.1",
     "react": "19.3.1",

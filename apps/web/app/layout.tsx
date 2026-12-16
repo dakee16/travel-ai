@@ -3,7 +3,10 @@ import type { ReactNode } from "react";
 import { colors, lineColors, palette, radius } from "@iko/ui";
 import "./globals.css";
 import "./home.css";
+import "./motion.css";
 import { Header } from "@/components/Header";
+import { Motion } from "@/components/Motion";
+import { MOTION_BOOT } from "@/lib/motion-boot";
 
 export const metadata: Metadata = {
   title: "Iko: the one in the group who actually plans the trip",
@@ -34,7 +37,7 @@ const FONTS = ["chubbo@400,500,700", "supreme@400,500,700", "sharpie@1"].map(
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
         <link rel="preconnect" href="https://api.fontshare.com" />
         <link rel="preconnect" href="https://cdn.fontshare.com" crossOrigin="anonymous" />
@@ -43,8 +46,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <link key={href} rel="stylesheet" href={href} />
         ))}
         <style dangerouslySetInnerHTML={{ __html: tokens }} />
+        <script dangerouslySetInnerHTML={{ __html: MOTION_BOOT }} />
       </head>
       <body>
+        <Motion />
         <Header />
         {children}
       </body>

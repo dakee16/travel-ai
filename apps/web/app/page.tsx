@@ -1,20 +1,25 @@
 "use client";
 
 import Image from "next/image";
-import { Bookmark, LockKeyhole } from "lucide-react";
+import dynamic from "next/dynamic";
+import { ArrowLeft, ArrowRight, ArrowUp, Bookmark, LockKeyhole } from "lucide-react";
 import { Suspense, useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useSearchParams } from "next/navigation";
 import { DESTINATIONS, cover, features } from "@/lib/destinations";
 import { savePreferences, usePreferences } from "@/lib/preferences";
 import { Go, Mark, Station } from "@/components/brand";
-import dynamic from "next/dynamic";
+import { Intro } from "@/components/Intro";
 import { MeetingMap } from "@/components/MeetingMap";
+import { PhoneChat } from "@/components/PhoneChat";
+import { Phyllotaxis } from "@/components/Phyllotaxis";
+import { SplitFlap } from "@/components/SplitFlap";
+import { StartTripForm } from "@/components/StartTripForm";
+import { Words } from "@/components/Words";
 
 const GlobeHero = dynamic(() => import("@/components/GlobeHero").then((m) => m.GlobeHero), {
   ssr: false,
   loading: () => <div className="globe" aria-hidden="true" />,
 });
-import { StartTripForm } from "@/components/StartTripForm";
 
 const crew = [
   { name: "Maya", from: "JFK", lat: 40.64, lon: -73.78, side: "a" as const, arrived: true, said: "Free Apr 10–14 and 17–21. Wants a beach." },
@@ -34,6 +39,29 @@ const chatter = [
   { who: "Ana", text: "wait which airport are we flying from", tilt: 2 },
   { who: "Maya", text: "lisbon??? or cancún", tilt: -1.5 },
 ];
+
+const whatsapp = [
+  { from: "me" as const, text: "join K7D2QP" },
+  { from: "iko" as const, text: "Hi Sam! Maya’s planning Lisbon. Which dates work for you?" },
+  { from: "buttons" as const, options: ["Apr 10–14", "Apr 17–21"], picked: 0 },
+  { from: "iko" as const, text: "What’s your budget per person, all in? Only I see this." },
+  { from: "me" as const, text: "900" },
+  { from: "iko" as const, text: "Got it. 4 of 5 have answered. I’ll message you when the plans are ready." },
+];
+
+const rules = [
+  ["Your budget is yours.", "Iko uses it to filter plans. Nobody else in the group ever sees it."],
+  [
+    "Iko never makes up a number.",
+    "Prices come from flight and stay searches, and the maths runs in code. Iko only writes the words, and a checker throws out any number it didn’t calculate. Estimates are labelled as estimates.",
+  ],
+  ["Iko never holds your money.", "You book directly with airlines and stays, and settle up with friends in apps you already use."],
+  ["Iko sticks to the trip.", "It only talks about your trip, and only messages you about things the group is waiting on."],
+] as const;
+
+/** The departure board shows short names; each maps to a place the form knows. */
+const board = features.map((f) => f.name);
+const boardLabel = (name: string) => name.replace(" City", "");
 
 const heroTicket = (
   <div className="ticket ticket-sm">
@@ -74,19 +102,22 @@ export default function Home() {
 
   return (
     <main className="home">
+      <Intro />
       <Suspense>
         <SavedPlace select={setPlace} />
       </Suspense>
 
       <section className="hero">
         <div className="frame hero-copy">
-          <h1>The one in the group who actually plans the trip.</h1>
+          <h1>
+            <Words text="The one in the group who actually plans the trip." />
+          </h1>
           <p className="lede">
             Iko is an AI travel assistant for group trips. It asks everyone what works for them, privately, then
             finds the dates, flights and stays that fit the whole group. You get three plans. You vote. You go.
           </p>
           <div className="hero-actions">
-            <a className="btn primary big" href="#plan">
+            <a className="btn primary big" href="#plan" data-magnetic>
               <Go /> Start a trip
             </a>
             <a className="text-link" href="#whatsapp">
@@ -115,153 +146,123 @@ export default function Home() {
       </section>
 
       <div className="sheet">
-      <section className="chat-section frame" aria-labelledby="chat-title">
-        <div className="chat-copy">
-          <h2 id="chat-title">Group trips die in the group chat.</h2>
-          <p>
-            Someone suggests a place. Two hundred messages later, nobody knows who’s free, what anyone can spend, or
-            who’s booking. Iko takes those questions out of the chat and asks each person on their own.
-          </p>
-        </div>
-        <div className="chat-collage">
-          <figure className="print">
-            <Image src="/people/group-selfie.webp" alt="Five friends taking a selfie on a sunny street" fill sizes="300px" />
-            <figcaption>we did it!!</figcaption>
-          </figure>
-          <div className="chatter" aria-label="A busy group chat">
-            <span className="unread">147 unread</span>
-            {chatter.map((m) => (
-              <p key={m.who} className="bubble" style={{ "--tilt": `${m.tilt}deg` } as CSSProperties}>
-                <b>{m.who}</b>
-                {m.text}
-              </p>
-            ))}
+        <section className="chat-section frame" aria-labelledby="chat-title">
+          <div className="chat-copy" data-reveal>
+            <h2 id="chat-title">
+              <Words text="Group trips die in the group chat." />
+            </h2>
+            <p className="rv">
+              Someone suggests a place. Two hundred messages later, nobody knows who’s free, what anyone can spend, or
+              who’s booking. Iko takes those questions out of the chat and asks each person on their own.
+            </p>
           </div>
-          <div className="iko-says">
-            <Mark size={30} />
-            <p>Got answers from all five of you. Apr 10–14 works for everyone. Three trips are ready to vote on.</p>
-          </div>
-        </div>
-      </section>
-
-      <HowItWorks />
-
-      <section id="whatsapp" className="wa-section frame" aria-labelledby="wa-title">
-        <div className="wa-photo">
-          <Image src="/people/two-phones.webp" alt="Two friends laughing at a phone" fill sizes="(max-width: 860px) 100vw, 55vw" />
-        </div>
-        <div className="wa-copy">
-          <h2 id="wa-title">Rather text? Iko’s on WhatsApp.</h2>
-          <p>
-            Friends can join, answer, vote and get their booking links from a chat with Iko. No app to download and
-            nothing to sign up for. Reply HELP any time to see what Iko can do.
-          </p>
-          <div className="phone" aria-label="Example WhatsApp chat with Iko">
-            <p className="msg me">join K7D2QP</p>
-            <p className="msg iko">Hi Sam! Maya’s planning Lisbon. Which dates work for you?</p>
-            <div className="msg-buttons" aria-hidden="true">
-              <span className="picked">Apr 10–14</span>
-              <span>Apr 17–21</span>
+          <div className="chat-collage" data-reveal data-scrub>
+            <figure className="print">
+              <span className="tape" aria-hidden="true" />
+              <Image src="/people/group-selfie.webp" alt="Five friends taking a selfie on a sunny street" fill sizes="300px" />
+              <figcaption>we did it!!</figcaption>
+            </figure>
+            <div className="chatter" aria-label="A busy group chat">
+              <span className="unread" aria-label="147 unread">
+                <i aria-hidden="true" />
+              </span>
+              {chatter.map((m, i) => (
+                <p key={m.who} className="bubble" style={{ "--tilt": `${m.tilt}deg`, "--i": i } as CSSProperties}>
+                  <b style={{ color: `var(--line-${i})` }}>{m.who}</b>
+                  {m.text}
+                </p>
+              ))}
             </div>
-            <p className="msg iko">What’s your budget per person, all in? Only I see this.</p>
-            <p className="msg me">900</p>
-            <p className="msg iko">Got it. 4 of 5 have answered. I’ll message you when the plans are ready.</p>
+            <div className="iko-says">
+              <Mark size={30} />
+              <p>Got answers from all five of you. Apr 10–14 works for everyone. Three trips are ready to vote on.</p>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section id="rules" className="rules" aria-labelledby="rules-title">
-        <div className="frame">
-          <h2 id="rules-title">Iko’s house rules</h2>
-          <p className="rules-intro">
-            These aren’t settings. They’re built into how Iko works, and the code checks them on every plan.
-          </p>
-          <ul>
-            <li>
-              <h3>Your budget is yours.</h3>
-              <p>Iko uses it to filter plans. Nobody else in the group ever sees it.</p>
-            </li>
-            <li>
-              <h3>Iko never makes up a number.</h3>
-              <p>
-                Prices come from flight and stay searches, and the maths runs in code. Iko only writes the words, and
-                a checker throws out any number it didn’t calculate. Estimates are labelled as estimates.
+        <HowItWorks />
+
+        <section id="whatsapp" className="wa-section frame" aria-labelledby="wa-title">
+          <div data-reveal data-scrub>
+            <div className="wa-photo graded">
+              <Image src="/people/two-phones.webp" alt="Two friends laughing at a phone" fill sizes="(max-width: 860px) 100vw, 55vw" />
+            </div>
+          </div>
+          <div className="wa-copy" data-reveal>
+            <h2 id="wa-title">
+              <Words text="Rather text? Iko’s on WhatsApp." />
+            </h2>
+            <p className="rv">
+              Friends can join, answer, vote and get their booking links from a chat with Iko. No app to download and
+              nothing to sign up for. Reply HELP any time to see what Iko can do.
+            </p>
+            <PhoneChat lines={whatsapp} label="Example WhatsApp chat with Iko" />
+          </div>
+        </section>
+
+        <section id="rules" className="rules" aria-labelledby="rules-title">
+          <div className="frame">
+            <div data-reveal>
+              <h2 id="rules-title" className="scribbled">
+                <Words text="Iko’s house rules" />
+                <svg viewBox="0 0 300 14" preserveAspectRatio="none" aria-hidden="true">
+                  <path d="M3 8.5C38 3 71 12.5 112 6.5s86-5 122 1.5c22 4 44 1.5 63-2" />
+                </svg>
+              </h2>
+              <p className="rules-intro rv">
+                These aren’t settings. They’re built into how Iko works, and the code checks them on every plan.
               </p>
-            </li>
-            <li>
-              <h3>Iko never holds your money.</h3>
-              <p>You book directly with airlines and stays, and settle up with friends in apps you already use.</p>
-            </li>
-            <li>
-              <h3>Iko sticks to the trip.</h3>
-              <p>It only talks about your trip, and only messages you about things the group is waiting on.</p>
-            </li>
-          </ul>
-        </div>
-      </section>
+            </div>
+            <ul data-reveal>
+              {rules.map(([title, body], i) => (
+                <li key={title} style={{ "--i": i } as CSSProperties}>
+                  <h3>{title}</h3>
+                  <p>{body}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
 
-      <section id="explore" className="frame places" aria-labelledby="places-title">
-        <div className="section-head">
-          <h2 id="places-title">Where groups are heading</h2>
-          <p>Tap a place to start a trip there. Iko searches flights from everyone’s home airport.</p>
-        </div>
-        {error && (
-          <p role="alert" className="notice error">
-            Enable browser storage to save places in My trips.
-          </p>
-        )}
-        <ul className="place-grid">
-          {features.slice(0, 6).map((f) => {
-            const code = DESTINATIONS.find((d) => d.name === f.name)?.airport;
-            return (
-              <li key={f.name} className="place">
-                <button className="place-photo" aria-label={"Start a trip to " + f.name} onClick={() => pick(f.name)}>
-                  <Image src={cover(f.name)!} alt="" fill sizes="(max-width: 700px) 90vw, 33vw" />
-                </button>
-                <div className="place-label">
-                  <span className="dot" aria-hidden="true" />
-                  <span>
-                    <strong>{f.name}</strong>
-                    <small>
-                      {f.region}
-                      {code ? `, ${code}` : ""}
-                    </small>
-                  </span>
-                  <button
-                    className="round save"
-                    aria-pressed={favorites.includes(f.name)}
-                    aria-label={"Save " + f.name}
-                    title="Save to My trips"
-                    onClick={() => toggle(f.name)}
-                  >
-                    <Bookmark size={17} fill={favorites.includes(f.name) ? "currentColor" : "none"} />
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+        <Places pick={pick} favorites={favorites} toggle={toggle} error={error} />
 
-      <section id="plan" className="start-section" aria-labelledby="start-title">
-        <div className="frame">
-          <h2 id="start-title">Where’s the group going?</h2>
-          <p className="start-sub">Pick a place and a few date ideas. You’ll get one link to drop in the group chat.</p>
-          <StartTripForm place={place} setPlace={setPlace} />
-          <p className="fine">
-            <LockKeyhole size={15} /> Free, and nobody needs an account. Budgets stay private.
-          </p>
-        </div>
-      </section>
-
+        <section id="plan" className="start-section" aria-labelledby="start-title">
+          <Phyllotaxis />
+          <div className="frame">
+            <div className="start-top" data-reveal>
+              <div>
+                <h2 id="start-title">
+                  <Words text="Where’s the group going?" />
+                </h2>
+                <p className="start-sub rv">
+                  Pick a place and a few date ideas. You’ll get one link to drop in the group chat.
+                </p>
+              </div>
+              <div className="board rv">
+                <p className="board-note">Can’t decide? Take the next one out.</p>
+                <SplitFlap places={board.map(boardLabel)} onPick={(label) => setPlace(board.find((b) => boardLabel(b) === label) ?? "")} />
+                <p className="board-hint">Press the board to plan a trip to the place it’s showing.</p>
+              </div>
+            </div>
+            <StartTripForm place={place} setPlace={setPlace} />
+            <p className="fine">
+              <LockKeyhole size={15} /> Free, and nobody needs an account. Budgets stay private.
+            </p>
+          </div>
+        </section>
       </div>
 
-      <footer className="site-footer">
-        <div className="frame">
-          <div className="footer-mark">
-            <Mark size={64} />
-            <p className="wordmark">iko</p>
-          </div>
+      <footer className="site-footer" data-reveal>
+        <div className="footer-lines" aria-hidden="true">
+          <svg viewBox="0 0 1200 120" preserveAspectRatio="none">
+            <path d="M0 14h330c60 0 96 46 150 46h120" style={{ stroke: "var(--line-0)" }} />
+            <path d="M0 60h600" style={{ stroke: "var(--line-1)" }} />
+            <path d="M0 106h330c60 0 96-46 150-46h120" style={{ stroke: "var(--line-2)" }} />
+            <path d="M600 60h600" style={{ stroke: "var(--ao)" }} />
+          </svg>
+          <span className="footer-station" />
+        </div>
+        <div className="frame footer-grid">
           <div className="name-story">
             <p className="jp" lang="ja">
               行こう
@@ -275,12 +276,203 @@ export default function Home() {
             <a href="#how">How it works</a>
             <a href="#whatsapp">WhatsApp</a>
             <a href="#rules">House rules</a>
+            <a href="#explore">Places</a>
             <a href="#plan">Start a trip</a>
           </nav>
-          <p className="footer-fine">© 2026 Iko. Photos from Unsplash and Lummi.</p>
+          <div className="footer-side">
+            <LocalTime />
+            <button type="button" className="to-top" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
+              <span className="round" aria-hidden="true">
+                <ArrowUp size={18} />
+              </span>
+              Back to the top
+            </button>
+          </div>
         </div>
+        <p className="wordmark-xl" aria-hidden="true">
+          {"iko".split("").map((ch, i) => (
+            <span key={i} style={{ "--i": i } as CSSProperties}>
+              {ch}
+            </span>
+          ))}
+        </p>
+        <p className="footer-fine frame">© 2026 Iko. Photos from Unsplash and Lummi.</p>
       </footer>
     </main>
+  );
+}
+
+/** Your own clock, because "any hour" should mean yours. Filled in after load so the server never guesses. */
+function LocalTime() {
+  const [now, setNow] = useState("");
+  useEffect(() => {
+    const read = () => setNow(new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
+    read();
+    const timer = setInterval(read, 20000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <p className="footer-now">
+      <span className="live" aria-hidden="true" />
+      {now ? `It’s ${now} where you are.` : "Whatever time it is where you are,"} <span>Iko’s around.</span>
+    </p>
+  );
+}
+
+/** Places sit on a rail that runs off the right edge. Drag it, swipe it, or use the arrows. */
+function Places({
+  pick,
+  favorites,
+  toggle,
+  error,
+}: {
+  pick: (name: string) => void;
+  favorites: string[];
+  toggle: (name: string) => void;
+  error: boolean;
+}) {
+  const rail = useRef<HTMLUListElement>(null);
+  const track = useRef<HTMLDivElement>(null);
+  const [edge, setEdge] = useState<"start" | "middle" | "end">("start");
+  useEffect(() => {
+    const el = rail.current;
+    if (!el) return;
+    let drag: { x: number; left: number; moved: boolean; v: number; t: number } | null = null;
+    let glide = 0;
+    let swallow = false;
+    const read = () => {
+      const max = el.scrollWidth - el.clientWidth;
+      const at = max > 0 ? el.scrollLeft / max : 0;
+      track.current?.style.setProperty("--at", at.toFixed(4));
+      setEdge(at < 0.01 ? "start" : at > 0.99 ? "end" : "middle");
+    };
+    const down = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse" || e.button !== 0) return;
+      cancelAnimationFrame(glide);
+      drag = { x: e.clientX, left: el.scrollLeft, moved: false, v: 0, t: e.timeStamp };
+    };
+    const move = (e: PointerEvent) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x;
+      if (!drag.moved && Math.abs(dx) > 6) {
+        drag.moved = true;
+        el.classList.add("dragging");
+      }
+      if (!drag.moved) return;
+      const before = el.scrollLeft;
+      el.scrollLeft = drag.left - dx;
+      const dt = Math.max(1, e.timeStamp - drag.t);
+      drag.v = 0.7 * drag.v + 0.3 * ((el.scrollLeft - before) / dt);
+      drag.t = e.timeStamp;
+    };
+    const up = () => {
+      if (!drag) return;
+      if (drag.moved) {
+        swallow = true;
+        setTimeout(() => (swallow = false), 0);
+        let v = Math.max(-55, Math.min(55, drag.v * 14));
+        const coast = () => {
+          el.scrollLeft += v;
+          v *= 0.93;
+          if (Math.abs(v) > 0.4) glide = requestAnimationFrame(coast);
+        };
+        if (!document.documentElement.classList.contains("reduce")) coast();
+      }
+      el.classList.remove("dragging");
+      drag = null;
+    };
+    const click = (e: MouseEvent) => {
+      if (!swallow) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    read();
+    el.addEventListener("scroll", read, { passive: true });
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("click", click, true);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("resize", read);
+    return () => {
+      cancelAnimationFrame(glide);
+      el.removeEventListener("scroll", read);
+      el.removeEventListener("pointerdown", down);
+      el.removeEventListener("click", click, true);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("resize", read);
+    };
+  }, []);
+  const nudge = (dir: 1 | -1) => {
+    const el = rail.current;
+    const card = el?.querySelector<HTMLElement>(".place");
+    if (el && card) el.scrollBy({ left: dir * (card.offsetWidth + 21) * 2, behavior: "smooth" });
+  };
+
+  return (
+    <section id="explore" className="places" aria-labelledby="places-title">
+      <div className="frame places-head" data-reveal>
+        <div className="section-head">
+          <h2 id="places-title">
+            <Words text="Where groups are heading" />
+          </h2>
+          <p className="rv">Tap a place to start a trip there. Iko searches flights from everyone’s home airport.</p>
+        </div>
+        <div className="rail-nav rv">
+          <button type="button" className="round" aria-label="Earlier places" disabled={edge === "start"} onClick={() => nudge(-1)}>
+            <ArrowLeft size={19} />
+          </button>
+          <button type="button" className="round" aria-label="More places" disabled={edge === "end"} onClick={() => nudge(1)}>
+            <ArrowRight size={19} />
+          </button>
+        </div>
+      </div>
+      {error && (
+        <p role="alert" className="notice error frame">
+          Enable browser storage to save places in My trips.
+        </p>
+      )}
+      <ul className="place-rail" ref={rail} data-reveal>
+        {features.map((f, i) => {
+          const code = DESTINATIONS.find((d) => d.name === f.name)?.airport;
+          const saved = favorites.includes(f.name);
+          return (
+            <li key={f.name} className="place" style={{ "--i": i } as CSSProperties}>
+              <button
+                className="place-photo graded"
+                aria-label={"Start a trip to " + f.name}
+                data-cursor={"Plan " + boardLabel(f.name)}
+                onClick={() => pick(f.name)}
+              >
+                <Image src={cover(f.name)!} alt="" fill sizes="(max-width: 700px) 78vw, 360px" draggable={false} />
+                {code && <span className="place-code">{code}</span>}
+              </button>
+              <div className="place-label">
+                <span className="dot" aria-hidden="true" />
+                <span>
+                  <strong>{f.name}</strong>
+                  <small>{f.region}</small>
+                </span>
+                <button
+                  className="round save"
+                  aria-pressed={saved}
+                  aria-label={"Save " + f.name}
+                  title="Save to My trips"
+                  onClick={() => toggle(f.name)}
+                >
+                  <Bookmark size={17} fill={saved ? "currentColor" : "none"} />
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="frame">
+        <div className="rail-track" ref={track} aria-hidden="true">
+          <span />
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -337,11 +529,14 @@ function HowItWorks() {
   }, []);
   return (
     <section id="how" className="how frame" aria-labelledby="how-title">
-      <div className="section-head">
-        <h2 id="how-title">How Iko gets you there</h2>
-        <p>Six stops, from “we should go somewhere” to everyone booked and square.</p>
+      <div className="section-head" data-reveal>
+        <h2 id="how-title">
+          <Words text="How Iko gets you there" />
+        </h2>
+        <p className="rv">Six stops, from “we should go somewhere” to everyone booked and square.</p>
       </div>
       <ol ref={ref} className="line" style={{ "--progress": progress } as CSSProperties}>
+        <li className="train" aria-hidden="true" role="presentation" />
         {steps.map((s, i) => (
           <li key={s.title} className={progress * steps.length > i + 0.15 ? "reached" : undefined}>
             <Station n={i + 1} />

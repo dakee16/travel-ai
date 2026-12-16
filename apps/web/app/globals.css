@@ -796,25 +796,7 @@ a.btn.booking {
   box-shadow: 0 0 0 4px #25d36633;
 }
 
-/* Header */
-.site-header {
-  position: relative;
-  z-index: 4;
-  border-bottom: 1px solid var(--fib);
-  background: var(--bg);
-}
-.site-header.over {
-  position: absolute;
-  inset: 0 0 auto;
-  border: none;
-  background: transparent;
-}
-.site-header .frame {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 88px;
-}
+/* Header: see motion.css */
 .logo {
   display: inline-flex;
   align-items: center;
@@ -829,38 +811,6 @@ a.btn.booking {
 }
 .logo span {
   transform: translateY(-2px);
-}
-nav {
-  display: flex;
-  gap: 34px;
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-}
-nav a {
-  text-decoration: none;
-  font-size: 15px;
-  font-weight: 600;
-  position: relative;
-  padding: 10px 0;
-}
-nav a:hover {
-  color: var(--ao);
-}
-nav a[aria-current]:after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  width: 8px;
-  height: 8px;
-  margin-left: -4px;
-  border-radius: 9px;
-  background: var(--ao);
-  box-shadow: 0 0 0 2px var(--ink);
-}
-.mobile-menu {
-  display: none;
 }
 /* Between tablet and wide desktop the centred nav meets the buttons: drop the duplicate CTA there. */
 @media (max-width: 1180px) {
@@ -1319,34 +1269,6 @@ html:has(dialog[open]) {
 @media (max-width: 900px) {
   .frame {
     width: 90%;
-  }
-  .mobile-menu {
-    display: inline-flex;
-  }
-  .site-header .frame {
-    height: 74px;
-  }
-  .site-header nav {
-    display: none;
-  }
-  .site-header nav.open {
-    position: absolute;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    top: 70px;
-    left: auto;
-    right: 5%;
-    transform: none;
-    width: 220px;
-    padding: 12px 22px;
-    background: var(--surface);
-    border: 1.5px solid var(--edge);
-    border-radius: 21px;
-    box-shadow: 5px 5px 0 var(--ao);
-  }
-  nav a[aria-current]:after {
-    display: none;
   }
   .logo {
     font-size: 30px;

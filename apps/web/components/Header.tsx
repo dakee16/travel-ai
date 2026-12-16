@@ -9,14 +9,12 @@ import {
   ChevronRight,
   Compass,
   MapPin,
-  Menu,
   Monitor,
   Settings,
   SlidersHorizontal,
   UserRound,
-  X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { api, type PublicTrip } from "@/lib/api";
 import { cover, features, HOME_AIRPORTS } from "@/lib/destinations";
 import { defaults, savePreferences, usePreferences } from "@/lib/preferences";
@@ -35,53 +33,90 @@ export function Header() {
   const [panel, setPanel] = useState<"trips" | "settings" | null>(null);
   const [menu, setMenu] = useState(false);
   const [section, setSection] = useState("");
+  const [hover, setHover] = useState("");
   const { reduced } = usePreferences();
+  const bar = useRef<HTMLElement>(null);
+  const nav = useRef<HTMLElement>(null);
   useEffect(() => {
+    document.documentElement.classList.toggle("menu-open", menu);
     if (!menu) return;
     function dismiss(e: Event) {
-      if (e.target instanceof Element && !e.target.closest(".site-header")) setMenu(false);
+      if (e.target instanceof Element && !e.target.closest(".site-header, .menu-sheet")) setMenu(false);
+    }
+    function escape(e: KeyboardEvent) {
+      if (e.key === "Escape") setMenu(false);
     }
     document.addEventListener("pointerdown", dismiss);
-    document.addEventListener("focusin", dismiss);
+    document.addEventListener("keydown", escape);
     return () => {
+      document.documentElement.classList.remove("menu-open");
       document.removeEventListener("pointerdown", dismiss);
-      document.removeEventListener("focusin", dismiss);
+      document.removeEventListener("keydown", escape);
     };
   }, [menu]);
   useEffect(() => {
     document.documentElement.classList.toggle("reduce", reduced);
   }, [reduced]);
+  // The bar tightens into a pill once you scroll, steps aside on the way down and comes back on the way up.
   useEffect(() => {
     setPanel(null);
     setMenu(false);
-    if (!home) return;
+    let last = window.scrollY;
+    let frame = 0;
     function update() {
-      const visible = links.filter(
-        ([id]) => (document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) < innerHeight * 0.48,
-      );
-      setSection(visible.at(-1)?.[0] ?? "");
+      frame = 0;
+      const el = bar.current;
+      if (!el) return;
+      const y = window.scrollY;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      el.classList.toggle("scrolled", y > 34);
+      if (Math.abs(y - last) > 5) {
+        el.classList.toggle("hide", y > last && y > window.innerHeight * 0.8 && !el.contains(document.activeElement));
+        last = y;
+      }
+      el.style.setProperty("--read", max > 0 ? Math.min(1, y / max).toFixed(4) : "0");
+      if (home) {
+        const visible = links.filter(
+          ([id]) => (document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) < innerHeight * 0.48,
+        );
+        setSection(visible.at(-1)?.[0] ?? "");
+      } else setSection("");
     }
+    const queue = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
     update();
-    window.addEventListener("scroll", update, { passive: true });
-    return () => window.removeEventListener("scroll", update);
+    window.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", queue);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", queue);
+      window.removeEventListener("resize", queue);
+    };
   }, [home]);
+  // One station dot slides under the nav: to the link you're pointing at, else the section you're reading.
+  useEffect(() => {
+    const el = nav.current;
+    if (!el) return;
+    const at = el.querySelector<HTMLElement>(`[data-id="${hover || section}"]`);
+    el.style.setProperty("--dot-on", at ? "1" : "0");
+    if (at) el.style.setProperty("--dot-x", at.offsetLeft + at.offsetWidth / 2 + "px");
+  }, [hover, section]);
   return (
     <>
-      <header
-        className={"site-header" + (home ? " over" : "")}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") setMenu(false);
-        }}
-      >
+      <header ref={bar} className={"site-header" + (home ? " over" : "")}>
         <div className="frame">
           <Logo />
-          <nav aria-label="Main" className={menu ? "open" : ""}>
+          <nav aria-label="Main" ref={nav} onPointerLeave={() => setHover("")}>
             {links.map(([id, title]) => (
               <Link
                 key={id}
                 href={"/#" + id}
+                data-id={id}
                 aria-current={home && section === id ? "location" : undefined}
-                onClick={() => setMenu(false)}
+                onPointerEnter={() => setHover(id)}
+                onFocus={() => setHover(id)}
+                onBlur={() => setHover("")}
               >
                 {title}
               </Link>
@@ -98,7 +133,7 @@ export function Header() {
               <BriefcaseBusiness size={17} /> My trips
             </button>
             {home && (
-              <a className="btn primary small header-cta" href="#plan">
+              <a className="btn primary small header-cta" href="#plan" data-magnetic>
                 <Go /> Start a trip
               </a>
             )}
@@ -114,16 +149,34 @@ export function Header() {
               <Settings size={19} />
             </button>
             <button
-              className="round mobile-menu"
+              className={"round mobile-menu" + (menu ? " open" : "")}
               aria-label="Navigation"
               aria-expanded={menu}
+              aria-controls="menu-sheet"
               onClick={() => setMenu(!menu)}
             >
-              {menu ? <X size={19} /> : <Menu size={19} />}
+              <span className="burger" aria-hidden="true" />
             </button>
           </div>
         </div>
       </header>
+      <div id="menu-sheet" className={"menu-sheet" + (menu ? " open" : "")} inert={!menu}>
+        <nav aria-label="Menu">
+          {links.map(([id, title], i) => (
+            <Link key={id} href={"/#" + id} onClick={() => setMenu(false)} style={{ "--i": i } as CSSProperties}>
+              <span>{title}</span>
+            </Link>
+          ))}
+          <Link href="/#plan" className="menu-cta" onClick={() => setMenu(false)} style={{ "--i": links.length } as CSSProperties}>
+            <span>
+              <Go /> Start a trip
+            </span>
+          </Link>
+        </nav>
+        <p className="menu-foot">
+          <span lang="ja">行こう</span> means “let’s go.”
+        </p>
+      </div>
       {panel === "settings" && <SettingsPanel close={() => setPanel(null)} />}
       {panel === "trips" && <Trips close={() => setPanel(null)} />}
     </>
