@@ -1,16 +1,19 @@
 "use client";
 
-import Lenis from "lenis";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 
 /**
  * The site's motion layer, mounted once in the layout. It owns:
- *  - smooth wheel scrolling (mouse and trackpad only; touch stays native)
  *  - reveals: [data-reveal] gets .in the first time it enters the viewport
- *  - scroll progress: [data-scrub] gets --p (-1 below the viewport, 0 centred, 1 above)
+ *  - scroll drift: the hero copy lifts away, the globe hangs back, the chat collage separates
  *  - magnets: [data-magnetic] leans toward the pointer
- *  - the cursor tag: [data-cursor="Drag"] shows a small label that follows the pointer
+ *  - the cursor tag: [data-cursor="Plan Lisbon"] shows a small label that follows the pointer
+ *
+ * Scrolling itself is the browser's own, so it stays on the compositor and
+ * never waits for scripts. Scroll-linked drift is written straight to
+ * `translate`/`scale` on the few elements that move (no inherited custom
+ * properties, so nothing else restyles), once per frame.
  *
  * All of it is off when the reader prefers reduced motion (device setting or
  * Iko's own switch). `html.motion` is the single gate the CSS keys on, so
@@ -25,30 +28,7 @@ export function Motion() {
   useEffect(() => {
     const root = document.documentElement;
     const fine = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-    let lenis: Lenis | null = null;
-    let raf = 0;
-
-    const locked = () => root.classList.contains("menu-open") || Boolean(document.querySelector("dialog[open]"));
-    function start() {
-      if (lenis || !fine || still()) return;
-      lenis = new Lenis({ lerp: 0.115, wheelMultiplier: 1, anchors: true, prevent: locked });
-      const tick = (time: number) => {
-        lenis?.raf(time);
-        raf = requestAnimationFrame(tick);
-      };
-      raf = requestAnimationFrame(tick);
-    }
-    function stop() {
-      cancelAnimationFrame(raf);
-      lenis?.destroy();
-      lenis = null;
-    }
-    function sync() {
-      const off = still();
-      root.classList.toggle("motion", !off);
-      if (off) stop();
-      else start();
-    }
+    const sync = () => root.classList.toggle("motion", !still());
     sync();
     const watcher = new MutationObserver(sync);
     watcher.observe(root, { attributes: true, attributeFilter: ["class"] });
@@ -89,7 +69,6 @@ export function Motion() {
     if (fine) window.addEventListener("pointermove", onPointer, { passive: true });
 
     return () => {
-      stop();
       watcher.disconnect();
       media.removeEventListener("change", sync);
       window.removeEventListener("pointermove", onPointer);
@@ -111,22 +90,48 @@ export function Motion() {
       },
       { threshold: 0.18, rootMargin: "0px 0px -7% 0px" },
     );
-    const reveals = document.querySelectorAll("[data-reveal]");
-    reveals.forEach((node) => seen.observe(node));
+    document.querySelectorAll("[data-reveal]").forEach((node) => seen.observe(node));
 
-    const scrubbed = [...document.querySelectorAll<HTMLElement>("[data-scrub]")];
-    const hero = document.querySelector<HTMLElement>(".hero");
+    // Scroll drift. Reads first, then a handful of transform writes; skipped when nothing changed.
+    const copy = document.querySelector<HTMLElement>(".hero-copy");
+    const collage = document.querySelector<HTMLElement>(".chat-collage");
+    const print = collage?.querySelector<HTMLElement>(".print");
+    const chatter = collage?.querySelector<HTMLElement>(".chatter");
+    const wide = window.matchMedia("(min-width: 621px)");
+    let globe: HTMLElement | null = null;
+    let heroAt = -1;
+    let collageAt = 2;
     let frame = 0;
+    const drift = (node: HTMLElement | null | undefined, translate: string, scale = "") => {
+      if (!node) return;
+      node.style.translate = translate;
+      node.style.scale = scale;
+    };
     function measure() {
       frame = 0;
-      if (!root.classList.contains("motion")) return;
+      const on = root.classList.contains("motion");
       const vh = window.innerHeight;
-      if (hero) hero.style.setProperty("--hero", Math.min(1, Math.max(0, window.scrollY / (vh * 0.9))).toFixed(4));
-      for (const node of scrubbed) {
-        const box = node.getBoundingClientRect();
-        if (box.bottom < -vh * 0.3 || box.top > vh * 1.3) continue;
-        const p = (vh / 2 - (box.top + box.height / 2)) / (vh / 2 + box.height / 2);
-        node.style.setProperty("--p", Math.min(1, Math.max(-1, p)).toFixed(4));
+      if (!globe?.isConnected) globe = document.querySelector<HTMLElement>(".globe");
+      const hero = on ? Math.min(1, Math.max(0, window.scrollY / (vh * 0.9))) : 0;
+      let p = 0;
+      if (on && collage && wide.matches) {
+        const box = collage.getBoundingClientRect();
+        if (box.bottom < -200 || box.top > vh + 200) p = collageAt;
+        else p = Math.min(1, Math.max(-1, (vh / 2 - (box.top + box.height / 2)) / (vh / 2 + box.height / 2)));
+      }
+      if (Math.abs(hero - heroAt) > 0.0005 || (globe && !globe.dataset.drift)) {
+        heroAt = hero;
+        if (copy) {
+          copy.style.translate = hero ? `0 ${(-55 * hero).toFixed(1)}px` : "";
+          copy.style.opacity = hero ? Math.max(0, 1 - hero * 1.7).toFixed(3) : "";
+        }
+        drift(globe, hero ? `0 ${(21 * hero).toFixed(2)}vh` : "", hero ? (1 + hero * 0.05).toFixed(4) : "");
+        if (globe) globe.dataset.drift = "1";
+      }
+      if (Math.abs(p - collageAt) > 0.001) {
+        collageAt = p;
+        drift(print, p ? `0 ${(-34 * p).toFixed(1)}px` : "");
+        drift(chatter, p ? `0 ${(21 * p).toFixed(1)}px` : "");
       }
     }
     const queue = () => {

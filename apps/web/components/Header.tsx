@@ -37,6 +37,8 @@ export function Header() {
   const { reduced } = usePreferences();
   const bar = useRef<HTMLElement>(null);
   const nav = useRef<HTMLElement>(null);
+  const line = useRef<HTMLSpanElement>(null);
+  const shown = useRef(-1);
   useEffect(() => {
     document.documentElement.classList.toggle("menu-open", menu);
     if (!menu) return;
@@ -74,7 +76,11 @@ export function Header() {
         el.classList.toggle("hide", y > last && y > window.innerHeight * 0.8 && !el.contains(document.activeElement));
         last = y;
       }
-      el.style.setProperty("--read", max > 0 ? Math.min(1, y / max).toFixed(4) : "0");
+      const read = max > 0 ? Math.min(1, y / max) : 0;
+      if (line.current && Math.abs(read - shown.current) > 0.001) {
+        shown.current = read;
+        line.current.style.transform = `scaleX(${read.toFixed(4)})`;
+      }
       if (home) {
         const visible = links.filter(
           ([id]) => (document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) < innerHeight * 0.48,
@@ -106,6 +112,7 @@ export function Header() {
     <>
       <header ref={bar} className={"site-header" + (home ? " over" : "")}>
         <div className="frame">
+          <span className="read-line" ref={line} aria-hidden="true" />
           <Logo />
           <nav aria-label="Main" ref={nav} onPointerLeave={() => setHover("")}>
             {links.map(([id, title]) => (

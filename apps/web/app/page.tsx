@@ -156,7 +156,7 @@ export default function Home() {
               who’s booking. Iko takes those questions out of the chat and asks each person on their own.
             </p>
           </div>
-          <div className="chat-collage" data-reveal data-scrub>
+          <div className="chat-collage" data-reveal>
             <figure className="print">
               <span className="tape" aria-hidden="true" />
               <Image src="/people/group-selfie.webp" alt="Five friends taking a selfie on a sunny street" fill sizes="300px" />
@@ -183,7 +183,7 @@ export default function Home() {
         <HowItWorks />
 
         <section id="whatsapp" className="wa-section frame" aria-labelledby="wa-title">
-          <div data-reveal data-scrub>
+          <div data-reveal>
             <div className="wa-photo graded">
               <Image src="/people/two-phones.webp" alt="Two friends laughing at a phone" fill sizes="(max-width: 860px) 100vw, 55vw" />
             </div>
@@ -503,28 +503,57 @@ const steps = [
   },
 ];
 
+/**
+ * The line fills and the train moves with the page. This runs on scroll, so it
+ * stays out of React: positions are measured once (and again when the page
+ * resizes), and each frame only writes two transforms.
+ */
 function HowItWorks() {
   const ref = useRef<HTMLOListElement>(null);
-  const [progress, setProgress] = useState(0);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    const fill = el.querySelector<HTMLElement>(".rail-fill");
+    const train = el.querySelector<HTMLElement>(".train");
+    const stops = [...el.querySelectorAll<HTMLElement>("li.stop")];
+    let top = 0;
+    let height = 1;
+    let reached = -1;
+    let at = -1;
     let frame = 0;
     const update = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const box = el.getBoundingClientRect();
-        const mid = window.innerHeight * 0.55;
-        setProgress(Math.min(1, Math.max(0, (mid - box.top) / box.height)));
-      });
+      frame = 0;
+      const p = Math.min(1, Math.max(0, (window.scrollY + window.innerHeight * 0.55 - top) / height));
+      if (Math.abs(p - at) > 0.0004) {
+        at = p;
+        if (fill) fill.style.transform = `scaleY(${p.toFixed(4)})`;
+        if (train) train.style.transform = `translateY(${((height - 64) * p).toFixed(1)}px)`;
+      }
+      const count = stops.filter((_, i) => p * stops.length > i + 0.15).length;
+      if (count !== reached) {
+        reached = count;
+        stops.forEach((stop, i) => stop.classList.toggle("reached", i < count));
+      }
     };
-    update();
-    window.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
+    const measure = () => {
+      const box = el.getBoundingClientRect();
+      top = box.top + window.scrollY;
+      height = Math.max(1, box.height);
+      at = -1;
+      update();
+    };
+    const queue = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    measure();
+    // Anything that changes the page's height (fonts, photos, a resize) can move the line.
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(document.body);
+    window.addEventListener("scroll", queue, { passive: true });
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
+      sizes.disconnect();
+      window.removeEventListener("scroll", queue);
     };
   }, []);
   return (
@@ -535,10 +564,11 @@ function HowItWorks() {
         </h2>
         <p className="rv">Six stops, from “we should go somewhere” to everyone booked and square.</p>
       </div>
-      <ol ref={ref} className="line" style={{ "--progress": progress } as CSSProperties}>
+      <ol ref={ref} className="line">
+        <li className="rail-fill" aria-hidden="true" role="presentation" />
         <li className="train" aria-hidden="true" role="presentation" />
         {steps.map((s, i) => (
-          <li key={s.title} className={progress * steps.length > i + 0.15 ? "reached" : undefined}>
+          <li key={s.title} className="stop">
             <Station n={i + 1} />
             <div className="stop-copy">
               <h3>{s.title}</h3>

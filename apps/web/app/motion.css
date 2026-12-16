@@ -16,9 +16,6 @@ html:root {
 html.motion:not(.seen):root {
   --intro: 1.5s;
 }
-html.lenis:root {
-  scroll-behavior: auto;
-}
 html.menu-open {
   overflow: hidden;
 }
@@ -294,15 +291,12 @@ html.motion:not(.seen) .intro {
   margin-top: 13px;
   width: min(1080px, 94%);
   padding: 0 10px 0 21px;
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
-  -webkit-backdrop-filter: blur(13px) saturate(1.4);
-  backdrop-filter: blur(13px) saturate(1.4);
+  background: var(--surface);
   border-color: var(--fib);
   box-shadow: 0 21px 34px -21px rgba(0, 0, 0, 0.9);
 }
 /* How far down the page you are, drawn as Iko's line along the bottom of the pill. */
-.site-header .frame::after {
-  content: "";
+.read-line {
   position: absolute;
   left: 30px;
   right: 30px;
@@ -311,11 +305,11 @@ html.motion:not(.seen) .intro {
   border-radius: 2px;
   background: var(--ao);
   transform-origin: 0 50%;
-  transform: scaleX(var(--read, 0));
+  transform: scaleX(0);
   opacity: 0;
   transition: opacity 0.3s;
 }
-.site-header.scrolled .frame::after {
+.site-header.scrolled .read-line {
   opacity: 1;
 }
 .motion .site-header.over .frame {
@@ -533,14 +527,12 @@ html.motion:not(.seen) .intro {
     transform: translateY(89px) scale(0.88);
   }
 }
-/* As you scroll, the words lift away and the globe hangs back, so the sheet overtakes it. */
-.motion .hero-copy {
-  translate: 0 calc(var(--hero, 0) * -55px);
-  opacity: calc(1 - var(--hero, 0) * 1.7);
-}
-.motion .globe {
-  translate: 0 calc(var(--hero, 0) * 21vh);
-  scale: calc(1 + var(--hero, 0) * 0.05);
+/* As you scroll, the words lift away and the globe hangs back, so the sheet overtakes it (Motion.tsx writes the drift). */
+.hero-copy,
+.globe,
+.chat-collage .print,
+.chat-collage .chatter {
+  will-change: translate;
 }
 .sheet::before {
   content: "";
@@ -653,23 +645,34 @@ html.motion:not(.seen) .intro {
   transform: none;
   box-shadow: 8px 8px 0 var(--fib);
 }
-@media (min-width: 621px) {
-  .motion .chat-collage .print {
-    translate: 0 calc(var(--p, 0) * -34px);
-  }
-  .motion .chat-collage .chatter {
-    translate: 0 calc(var(--p, 0) * 21px);
-  }
-}
 
 /* How it works: a train rides the rail, and each stop wakes up as it's reached. */
+.line::after {
+  display: none;
+}
+.line li.rail-fill {
+  position: absolute;
+  z-index: 0;
+  display: block;
+  padding: 0;
+  left: calc(var(--rail-x) - 6px);
+  top: 32px;
+  bottom: 32px;
+  width: 12px;
+  border-radius: 12px;
+  background: var(--ao);
+  transform-origin: 50% 0;
+  transform: scaleY(0);
+  will-change: transform;
+}
 .line li.train {
   position: absolute;
   z-index: 1;
   display: block;
   padding: 0;
   left: calc(var(--rail-x) - 11px);
-  top: calc(32px + (100% - 64px) * var(--progress, 0) - 11px);
+  top: 21px;
+  will-change: transform;
   width: 22px;
   height: 22px;
   border-radius: 50%;
@@ -691,13 +694,10 @@ html.motion:not(.seen) .intro {
     opacity: 0;
   }
 }
-.line::after {
-  transition: none;
-}
 .reached .station {
   transform: scale(1.06);
 }
-.motion .line li:not(.reached):not(.train) .stop-copy {
+.motion .line li.stop:not(.reached) .stop-copy {
   opacity: 0.32;
 }
 .motion .line .stop-copy {
@@ -708,7 +708,7 @@ html.motion:not(.seen) .intro {
     opacity 0.6s,
     transform 1s var(--expo);
 }
-.motion .line li:not(.reached) .stop-art {
+.motion .line li.stop:not(.reached) .stop-art {
   opacity: 0;
   transform: translateX(34px);
 }
@@ -716,14 +716,14 @@ html.motion:not(.seen) .intro {
 .motion .line .sticky {
   transition: transform 0.9s var(--spring) 0.1s;
 }
-.motion .line li:not(.reached) .sticky {
+.motion .line li.stop:not(.reached) .sticky {
   transform: rotate(-14deg) translateY(-21px);
 }
 .motion .line .overlap-row i {
   transition: transform 0.5s var(--spring);
   transition-delay: calc(var(--r, 0) * 70ms + 0.15s);
 }
-.motion .line li:not(.reached) .overlap-row i {
+.motion .line li.stop:not(.reached) .overlap-row i {
   transform: scale(0);
 }
 .overlap-row:nth-child(3) {
@@ -741,16 +741,16 @@ html.motion:not(.seen) .intro {
 .motion .line .overlap-foot {
   transition: opacity 0.5s 0.7s;
 }
-.motion .line li:not(.reached) .overlap-foot {
+.motion .line li.stop:not(.reached) .overlap-foot {
   opacity: 0;
 }
 .motion .line .ticket-fan .ticket {
   transition: transform 0.9s var(--expo) 0.15s;
 }
-.motion .line li:not(.reached) .ticket-fan .ticket:nth-child(1) {
+.motion .line li.stop:not(.reached) .ticket-fan .ticket:nth-child(1) {
   transform: translate(120px, 0);
 }
-.motion .line li:not(.reached) .ticket-fan .ticket:nth-child(3) {
+.motion .line li.stop:not(.reached) .ticket-fan .ticket:nth-child(3) {
   transform: translate(-120px, 0);
 }
 .motion .line .dots i {
@@ -765,14 +765,14 @@ html.motion:not(.seen) .intro {
 .motion .line .dots i:nth-child(4) {
   transition-delay: 0.24s;
 }
-.motion .line li:not(.reached) .dots i {
+.motion .line li.stop:not(.reached) .dots i {
   transform: scale(0);
 }
 .motion .line .locked {
   transition: clip-path 0.6s var(--expo) 0.5s;
   clip-path: inset(0 0 0 0 round 99px);
 }
-.motion .line li:not(.reached) .locked {
+.motion .line li.stop:not(.reached) .locked {
   clip-path: inset(0 100% 0 0 round 99px);
 }
 .motion .line .settle .chip {
@@ -786,7 +786,7 @@ html.motion:not(.seen) .intro {
 .motion .line .settle .chip:nth-child(3) {
   transition-delay: 0.16s;
 }
-.motion .line li:not(.reached) .settle .chip {
+.motion .line li.stop:not(.reached) .settle .chip {
   opacity: 0;
   transform: translateY(13px);
 }
@@ -801,10 +801,6 @@ html.motion:not(.seen) .intro {
 }
 .motion [data-reveal].in > .wa-photo {
   clip-path: inset(0 round var(--r-xl));
-}
-.motion .wa-photo img {
-  scale: calc(1.14 - var(--p, 0) * 0.07);
-  translate: 0 calc(var(--p, 0) * -3%);
 }
 .phone {
   position: relative;

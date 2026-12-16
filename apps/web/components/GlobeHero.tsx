@@ -360,15 +360,21 @@ export function GlobeHero({ travelers, destination, meet, notes, ticket, fallbac
     const tmp = new THREE.Color();
     const normal = new THREE.Vector3();
 
+    // The globe is a square bigger than the hero, and everything below the hero's bottom edge is under the
+    // next section. So the canvas only covers the rows that can show, and the camera renders just that slice
+    // of the full view. On a laptop that is well under half the pixels.
+    const stage = el.offsetParent instanceof HTMLElement ? el.offsetParent : null;
     function resize() {
-      const r = canvasHost.getBoundingClientRect();
-      w = Math.max(1, r.width);
-      h = Math.max(1, r.height);
+      const full = Math.max(1, el!.offsetWidth);
+      const showing = stage ? stage.offsetHeight - el!.offsetTop + 8 : full;
+      w = full;
+      h = Math.round(Math.min(full, Math.max(160, showing)));
+      canvasHost.style.height = h + "px";
       renderer.setSize(w, h, false);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      dotMat.uniforms.uScale!.value = h * renderer.getPixelRatio() * 0.0135;
-      pMat.uniforms.uScale!.value = Math.max(h, 700) * renderer.getPixelRatio() * 0.0088;
+      camera.aspect = 1;
+      camera.setViewOffset(full, full, 0, 0, w, h);
+      dotMat.uniforms.uScale!.value = full * renderer.getPixelRatio() * 0.0135;
+      pMat.uniforms.uScale!.value = Math.max(full, 700) * renderer.getPixelRatio() * 0.0088;
       pMat.uniforms.uMin!.value = renderer.getPixelRatio() * 1.3;
     }
 
@@ -509,7 +515,8 @@ export function GlobeHero({ travelers, destination, meet, notes, ticket, fallbac
       resize();
       kick();
     });
-    ro.observe(canvasHost);
+    ro.observe(el);
+    if (stage) ro.observe(stage);
     const io = new IntersectionObserver(([entry]) => {
       visible = Boolean(entry?.isIntersecting) && document.visibilityState === "visible";
       if (visible) kick();
